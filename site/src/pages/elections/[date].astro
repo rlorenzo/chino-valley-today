@@ -40,8 +40,10 @@ const unofficial = election.status === null || /unofficial/i.test(election.statu
 			Updated {when(election.updated_at)} from the San Bernardino County{" "}
 			<a class="stamp" href={election.source_url} rel="noopener noreferrer">
 				Registrar of Voters
-			</a>, {election.report}{election.status && <span>, labeled &ldquo;{election.status}&rdquo;</span>}. This
-			page is revised about weekly when the counts change.
+			</a>, {election.report}{election.status && <span>, labeled &ldquo;{election.status}&rdquo;</span>}.{" "}
+			{unofficial
+				? "This page is revised about weekly when the counts change."
+				: "These are the final counts."}
 		</p>
 
 		{
