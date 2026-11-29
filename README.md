@@ -8,10 +8,12 @@ headlines from other outlets. Underneath the brief sits a slower pipeline that
 publishes meeting previews, meeting recaps, alerts and business-license
 narratives from primary sources.
 
-It runs on one shared 1GB droplet for roughly the cost of the domain. There is
-no newsroom and no full-time operator. The interesting part is not the code, it
-is the set of constraints that let a mostly automated local news site publish
-without lying to anyone.
+It runs on one shared 1GB droplet for roughly the cost of the domain, with no
+newsroom and no full-time operator. The constraints that let a mostly automated
+local news site publish without lying to anyone matter more than the code.
+
+Status: running in production and under active development. Questions and bug
+reports go to [GitHub issues](https://github.com/rlorenzo/chino-valley-today/issues).
 
 **This repo is meant to be copied.** If you want to do this for your own town,
 the sections below are ordered to get you from "what is this" to "what do I
@@ -63,7 +65,7 @@ Conditional GET everywhere it is supported. Terms of Service for each press
 source are hashed into `source_tos_status` and re-checked weekly by a watchdog,
 against the last version a human actually read in full, not against last week,
 so a redesign that migrates a clause across several deploys cannot slip through
-one diff at a time. Drift fails closed. One source in this repo is deliberately
+one diff at a time. Drift fails closed. Two sources in this repo are deliberately
 *unregistered* rather than merely disabled, because a scraper that is not in the
 registry cannot be invoked even by hand.
 
@@ -170,7 +172,7 @@ Four rules that came out of real breakage:
 - **`documents.url` and `items.source_url` are different questions.** The first
   is where the file came from. The second is where a reader should click.
 - **Failures are per-scraper.** Each runs in its own process and one going down
-  must not cost you the other twelve. Only the forecast and alert feeds can
+  must not cost you the rest. Only the forecast and alert feeds can
   block the daily brief, and only because a brief that shows no alert *because
   the alert feed failed* asserts something false. Everything else degrades its
   own section by name, so an empty events list reads as "we could not reach the
@@ -225,9 +227,8 @@ cd site && npm install && npm run dev
 ```
 
 `.env` is documented in [`.env.example`](.env.example), including what each key
-is for and what degrades if you leave it blank. The only hard requirement for
-the deterministic half of the pipeline is nothing at all: Tier A, the brief and
-the site run with an empty `.env`.
+is for and what degrades if you leave it blank. Tier A, the brief and the site run
+with an empty `.env`.
 
 ---
 
@@ -240,15 +241,18 @@ systemd timer:
 | --- | --- | --- |
 | `frequent` | hourly | News feeds, weather alerts and forecast, fire feeds, alert mailbox. Cheap and high-churn. |
 | `daily` | 05:40 | Agenda systems, event calendars, licenses, school sports. These change when a clerk posts something. |
-| `media` | 07:30 | Video and captions. Expensive, and captions do not exist until after a meeting ends. |
-| `press` | separate | Secondary press, so its politeness budget is independent. |
+| `press` | 05:00, 11:00, 17:00, 23:00 | Secondary press, so its politeness budget is independent. |
 
-Then 05:50 Tier A generation, 06:00 daily brief, 02:20 backup, plus watchdogs
-for ToS drift, code drift and installed-unit drift. All units cap `MemoryMax`
+Video and caption scrapers are in no group: YouTube and Swagit block the
+droplet's IP, so they run from a person's machine and are replayed on the host.
+
+Then 05:50 Tier A generation, 06:00 daily brief, 06:30 Monday podcast episode,
+02:20 backup, plus watchdogs for ToS drift, code drift and installed-unit
+drift. All units cap `MemoryMax`
 and run at idle IO priority, because the droplet is shared with unrelated sites
 and a runaway scrape should be OOM-killed rather than take them down.
 
-Deployment is a push to `main`, which reaches the host over an SSH key pinned to
+Deployment is a push to `main` that passes CI, which reaches the host over an SSH key pinned to
 a single forced command with no pty and no forwarding. The site is rsynced into
 a timestamped release directory and symlinked. See
 [`deploy/README.md`](deploy/README.md) for provisioning, and note the deliberate
