@@ -272,6 +272,10 @@ deploy_code() {
 	ssh "$HOST" "
 		keys='$APP/.ssh/authorized_keys'
 		want='$APP/scripts/deploy.sh host-update'
+		# The iPhone share-sheet key (deploy/README.md, \"Local creators\"):
+		# \`restrict\` turns off shell, PTY and all forwarding, and the command
+		# is pinned to one script. Accepted only in exactly that form.
+		share='cd $APP && /usr/bin/node src/creators/queue-link.ts'
 
 		# Absent key is a failure, not a note. A deploy that reports success
 		# while no CI key exists is the same false all-clear as one reporting
@@ -309,9 +313,11 @@ deploy_code() {
 		# forwarding on its own: without it the key is a tunnel into a droplet
 		# hosting four other people's sites, no matter what command it runs.
 		bad=''
+		ci=0
 		while IFS= read -r line; do
 			case \"\$line\" in
-				\"command=\\\"\$want\\\"\",*no-port-forwarding*) continue ;;
+				\"command=\\\"\$want\\\"\",*no-port-forwarding*) ci=\$((ci + 1)); continue ;;
+				\"restrict,command=\\\"\$share\\\" \"*) continue ;;
 			esac
 			bad=\"\$bad\$line
 \"
@@ -326,9 +332,15 @@ KEYS
 			echo '    whose options sit in the comment field, is an unrestricted' >&2
 			echo '    shell as cvtoday. Without no-port-forwarding the key is a' >&2
 			echo '    tunnel into a shared droplet whatever command it runs.' >&2
+			echo \"    (the one other accepted line: restrict,command=\\\"\$share\\\" ...)\" >&2
 			exit 1
 		fi
-		echo \"  forced command runs host-update (\$(printf '%s\n' \"\$lines\" | wc -l | tr -d ' ') key(s))\"
+		# The share key alone must not pass as a provisioned CI key.
+		if [ \"\$ci\" -eq 0 ]; then
+			echo '  ERROR: no host-update key in authorized_keys — pushes to main deploy nothing' >&2
+			exit 1
+		fi
+		echo \"  forced command runs host-update (\$ci CI key(s), \$(printf '%s\n' \"\$lines\" | wc -l | tr -d ' ') total)\"
 	"
 
 	echo "==> syncing systemd units"
