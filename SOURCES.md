@@ -545,11 +545,11 @@ treatment as the Champion, so nothing can invoke it.
   exists or whose it is, so the creator's identity comes from the URL path. A
   creator not yet on the list is added from it, without consent; a removed
   creator is refused until re-added by hand.
-- **Player:** `https://www.tiktok.com/player/v1/<id>`, inserted on click by
-  `site/public/js/creator-video.js`. Verified 2026-11-07 under the production
-  CSP: no request leaves the site before a click. After one, the frame loads
-  from `www.tiktok.com`, plus TikTok CDN and telemetry hosts inside its own
-  frame. A deleted or private video shows TikTok's "unavailable" state inside
+- **Player:** `https://www.tiktok.com/player/v1/<id>`, embedded in the card
+  as a lazy-loaded iframe that does not autoplay (changed 2026-11-28; before
+  that it was inserted on click). The frame loads from `www.tiktok.com`, plus
+  TikTok CDN and telemetry hosts inside its own frame, as the card nears the
+  viewport. A page without a creator card still makes no request to TikTok. A deleted or private video shows TikTok's "unavailable" state inside
   the player. Nothing on our side detects that, so take such posts down by
   hand.
 - **Planned (not built):** TikTok Display API (`video.list`, creator OAuth) to

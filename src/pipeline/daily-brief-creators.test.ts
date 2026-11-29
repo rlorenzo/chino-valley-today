@@ -75,15 +75,20 @@ describe("selectCreatorVideos", () => {
 });
 
 describe("creator cards in the brief", () => {
-	test("render after the press, as attribution only", () => {
+	test("render with the embedded player, as attribution only", () => {
 		const { post, notes } = assembleBrief(
 			inputs([creatorPost({ description: "Tacos <b>& more</b>" })]),
 			NOW,
 		);
 		assert.match(post.bodyMd, /## From local creators/);
 		assert.match(post.bodyMd, /data-tiktok-play="\d{19}"/);
-		// The play button starts hidden, so the card is a plain link with JS off.
-		assert.match(post.bodyMd, / hidden>▶ Play here<\/button>/);
+		// TikTok's player, embedded and not started, with the notice said once.
+		assert.match(
+			post.bodyMd,
+			/<iframe [^>]*src="https:\/\/www\.tiktok\.com\/player\/v1\/\d{19}\?rel=0&amp;/,
+		);
+		assert.doesNotMatch(post.bodyMd, /autoplay/);
+		assert.equal(post.bodyMd.match(/may set cookies/g)?.length, 1);
 		// Operator text is escaped: raw HTML passes through markdown.
 		assert.match(post.bodyMd, /Tacos &lt;b&gt;&amp; more&lt;\/b&gt;/);
 		assert.equal(post.creatorVideos?.length, 1);
