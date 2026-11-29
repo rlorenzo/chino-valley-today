@@ -316,6 +316,38 @@ describe("extractMinutesItems", () => {
 		);
 	});
 
+	it("joins a timestamped heading wrapped at the margin, but not the roster or a numbered item", () => {
+		const items = extractMinutesItems(
+			[
+				"REGULAR MEETING",
+				"LYNNAE SISEMORE, ASSISTANT CITY CLERK",
+				"DAVE WILLIAMS, FIRE CHIEF, CHINO VALLEY FIRE DISTRICT",
+				"PLEDGE OF ALLEGIANCE TO THE FLAG [02:10]",
+				"Led by a scout.",
+				"RECOGNITION - 29TH ANNUAL CELEBRATE THE FAMILY POSTER/ESSAY",
+				"WRITING CONTEST WINNERS [16:46]",
+				"Mayor Johsz introduced the winners.",
+				"DISCUSSION CALENDAR",
+				"WATER CONSERVATION, PROHIBITING USE OF POTABLE WATER FOR",
+				"IRRIGATION OF NONFUNCTIONAL TURF - ORDINANCE INTRODUCED [39:29]",
+				"Staff presented.",
+				"CONSENT CALENDAR",
+				"2. MINUTES OF MAY 5, 2026, REGULAR MEETING —APPROVED",
+				"3. DESIGN REVIEW DR-0009-2025 —APPROVED [05:00]",
+				"Approved.",
+			].join("\n"),
+		);
+		assert.deepEqual(
+			items.map((i) => i.title),
+			[
+				"PLEDGE OF ALLEGIANCE TO THE FLAG",
+				"RECOGNITION - 29TH ANNUAL CELEBRATE THE FAMILY POSTER/ESSAY WRITING CONTEST WINNERS",
+				"WATER CONSERVATION, PROHIBITING USE OF POTABLE WATER FOR IRRIGATION OF NONFUNCTIONAL TURF - ORDINANCE INTRODUCED",
+				"3. DESIGN REVIEW DR-0009-2025 —APPROVED",
+			],
+		);
+	});
+
 	it("keeps capital-O bullets and their wraps inside the item", () => {
 		const items = extractMinutesItems(
 			[
