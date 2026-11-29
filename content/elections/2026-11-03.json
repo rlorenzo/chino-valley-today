@@ -1,9 +1,9 @@
 {
 	"election_date": "2026-11-03",
-	"report": "Summary Report #5",
-	"status": null,
-	"updated_at": "2026-11-26T13:50:03.904Z",
-	"source_url": "https://results.rov.sbcounty.gov/",
+	"report": "website update of 11/25/2026 6:02:33 PM",
+	"status": "Certified Final Results",
+	"updated_at": "2026-11-29T20:06:13.066Z",
+	"source_url": "https://www.livevoterturnout.com/ENR/sanbernardinocaenr/3/en/Index_3.html",
 	"contests": [
 		{
 			"group": "City of Chino Hills",
@@ -11,8 +11,8 @@
 			"choices": [
 				{
 					"name": "RAY MARQUEZ",
-					"votes": 2558,
-					"percent": "99.77%"
+					"votes": 4145,
+					"percent": "100.00%"
 				}
 			]
 		},
@@ -22,13 +22,13 @@
 			"choices": [
 				{
 					"name": "PETER ROGERS",
-					"votes": 2224,
-					"percent": "69.13%"
+					"votes": 3306,
+					"percent": "65.39%"
 				},
 				{
 					"name": "SHANITA AYALA",
-					"votes": 993,
-					"percent": "30.87%"
+					"votes": 1750,
+					"percent": "34.61%"
 				}
 			]
 		},
@@ -38,13 +38,13 @@
 			"choices": [
 				{
 					"name": "BRIAN JOHSZ",
-					"votes": 1508,
-					"percent": "57.91%"
+					"votes": 2635,
+					"percent": "57.75%"
 				},
 				{
 					"name": "JOSUE ESTRADA",
-					"votes": 1089,
-					"percent": "41.82%"
+					"votes": 1928,
+					"percent": "42.25%"
 				}
 			]
 		},
@@ -53,14 +53,14 @@
 			"name": "MEASURE J",
 			"choices": [
 				{
-					"name": "NO",
-					"votes": 8365,
-					"percent": "50.32%"
+					"name": "YES",
+					"votes": 13947,
+					"percent": "50.21%"
 				},
 				{
-					"name": "YES",
-					"votes": 8260,
-					"percent": "49.68%"
+					"name": "NO",
+					"votes": 13832,
+					"percent": "49.79%"
 				}
 			]
 		},
@@ -70,13 +70,13 @@
 			"choices": [
 				{
 					"name": "CURTIS BURTON",
-					"votes": 2434,
-					"percent": "52.82%"
+					"votes": 3985,
+					"percent": "50.18%"
 				},
 				{
 					"name": "JIMMY D. ALEXANDRIS",
-					"votes": 2167,
-					"percent": "47.03%"
+					"votes": 3957,
+					"percent": "49.82%"
 				}
 			]
 		},
@@ -86,13 +86,13 @@
 			"choices": [
 				{
 					"name": "MARC LUCIO",
-					"votes": 2194,
-					"percent": "67.74%"
+					"votes": 3999,
+					"percent": "66.07%"
 				},
 				{
 					"name": "M S ALAM",
-					"votes": 1040,
-					"percent": "32.11%"
+					"votes": 2054,
+					"percent": "33.93%"
 				}
 			]
 		},
@@ -102,13 +102,13 @@
 			"choices": [
 				{
 					"name": "YES",
-					"votes": 10647,
-					"percent": "67.53%"
+					"votes": 19220,
+					"percent": "68.87%"
 				},
 				{
 					"name": "NO",
-					"votes": 5120,
-					"percent": "32.47%"
+					"votes": 8688,
+					"percent": "31.13%"
 				}
 			]
 		},
@@ -118,13 +118,13 @@
 			"choices": [
 				{
 					"name": "FRANK E. GERDINE",
-					"votes": 3949,
-					"percent": "55.67%"
+					"votes": 7022,
+					"percent": "58.73%"
 				},
 				{
 					"name": "CHRIS SHAW",
-					"votes": 3143,
-					"percent": "44.31%"
+					"votes": 4934,
+					"percent": "41.27%"
 				}
 			]
 		},
@@ -134,13 +134,13 @@
 			"choices": [
 				{
 					"name": "MEAGAN LICHTHART",
-					"votes": 4247,
-					"percent": "56.30%"
+					"votes": 7358,
+					"percent": "58.15%"
 				},
 				{
 					"name": "SHAUN SMITH",
-					"votes": 3289,
-					"percent": "43.60%"
+					"votes": 5295,
+					"percent": "41.85%"
 				}
 			]
 		},
@@ -150,13 +150,13 @@
 			"choices": [
 				{
 					"name": "TOM HAUGHEY",
-					"votes": 4192,
-					"percent": "73.02%"
+					"votes": 6944,
+					"percent": "72.99%"
 				},
 				{
 					"name": "LORING WILLIAMS",
-					"votes": 1544,
-					"percent": "26.89%"
+					"votes": 2570,
+					"percent": "27.01%"
 				}
 			]
 		}
@@ -169,6 +169,10 @@
 		{
 			"report": "Summary Report #5",
 			"updated_at": "2026-11-26T13:50:03.904Z"
+		},
+		{
+			"report": "website update of 11/25/2026 6:02:33 PM",
+			"updated_at": "2026-11-29T20:06:13.066Z"
 		}
 	]
 }
