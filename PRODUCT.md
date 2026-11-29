@@ -156,8 +156,8 @@ human or automated, and changes to them are dated editorial decisions):
 - Local creators (operator decision 2026-11-07): hand-picked TikTok posts on
   `/creators/` and in the brief, as attribution only. Each is human-reviewed
   for minors and private persons and described in our own words, and the
-  player loads only on the reader's click. Profiles are listed only with the
-  creator's consent. See EDITORIAL.md "Local creators".
+  player is TikTok's own, embedded and not started (amended 2026-11-28).
+  Profiles are listed only with the creator's consent. See EDITORIAL.md "Local creators".
 - Every post carries the footer: "Generated from public records with automated
   review; see sources linked above. Corrections: …".
 

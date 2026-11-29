@@ -1486,11 +1486,17 @@ export function selectCreatorVideos(
 		}));
 }
 
+// Said once per section, not on every card. scrubBriefText drops it with the
+// section when the last card is taken down.
+const CREATOR_VIDEOS_NOTE =
+	'<p class="creator-videos__note">These videos load from TikTok, which may set cookies.</p>';
+
 /**
  * The brief's creator cards. Must stay in step with
  * site/src/components/CreatorVideos.astro, which renders the same markup on
- * /creators/; the play button starts hidden and /js/creator-video.js reveals
- * it, so with the script off a reader still has the plain link.
+ * /creators/ and the front page. TikTok's player is embedded, not started.
+ * data-tiktok-play is how scrubBriefText (src/creators/export.ts) finds a
+ * card to take down.
  */
 export function renderCreatorVideoCards(videos: BriefCreatorVideo[]): string[] {
 	if (videos.length === 0) return [];
@@ -1499,13 +1505,15 @@ export function renderCreatorVideoCards(videos: BriefCreatorVideo[]): string[] {
 			'  <li class="creator-video">',
 			`    <p class="creator-video__by mark"><a class="headline-link" href="${esc(v.profile_url)}" rel="noopener noreferrer">${esc(v.display_name)}</a> <span class="creator-video__handle">@${esc(v.handle)} on TikTok</span></p>`,
 			`    <p class="creator-video__desc">${esc(v.description)}</p>`,
-			`    <div class="creator-video__stage"><button type="button" class="creator-video__play mark" data-tiktok-play="${esc(v.video_id)}" data-title="${esc(`${v.display_name} on TikTok: ${v.description}`)}" hidden>▶ Play here</button></div>`,
-			`    <p class="creator-video__foot"><a class="headline-link" href="${esc(v.url)}" rel="noopener noreferrer">Watch on TikTok</a> <span class="creator-video__note">Playing here loads the video from TikTok, which may set cookies.</span></p>`,
+			`    <div class="creator-video__stage"><iframe class="creator-video__frame" data-tiktok-play="${esc(v.video_id)}" src="https://www.tiktok.com/player/v1/${esc(v.video_id)}?rel=0&amp;description=1&amp;music_info=1" title="${esc(`${v.display_name} on TikTok: ${v.description}`)}" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`,
+			`    <p class="creator-video__foot"><a class="headline-link" href="${esc(v.url)}" rel="noopener noreferrer">Watch on TikTok</a></p>`,
 			"  </li>",
 		].join("\n"),
 	);
 	return [
 		"## From local creators",
+		"",
+		CREATOR_VIDEOS_NOTE,
 		"",
 		'<ul class="creator-videos__list">',
 		...cards,

@@ -310,6 +310,17 @@ describe("removal reaches published briefs", () => {
 		assert.match(out, /sources:\n {2}- "https:\/\/example\.org\/"/);
 	});
 
+	test("a brief from before the section note still loses its empty section", () => {
+		const old = brief([ID]).replace(
+			/<p class="creator-videos__note">.*\n\n/,
+			"",
+		);
+		assert.ok(!old.includes("creator-videos__note"));
+		assert.ok(
+			!scrubBriefText(old, new Set([ID])).includes("From local creators"),
+		);
+	});
+
 	test("removing a post rewrites the brief file; other files are untouched", () => {
 		const db = seeded();
 		const post = addManualPost(db, {

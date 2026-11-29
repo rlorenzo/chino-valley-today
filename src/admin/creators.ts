@@ -136,7 +136,7 @@ export function renderCreatorsSection(db: Db): string {
     <button type="submit">Save creator</button>
   </form>`;
 
-	return `<p class="muted">Hand-picked TikTok posts about the Chino Valley. Readers see your one-line description and a click-to-play card; nothing loads from TikTok until they press play. Changes reach the site at the next rebuild (after the morning brief).</p>
+	return `<p class="muted">Hand-picked TikTok posts about the Chino Valley. Readers see your one-line description and the video in TikTok's embedded player, which starts when they press play. Changes reach the site at the next rebuild (after the morning brief).</p>
   ${addPost}
   ${queue}
   <h3>Featured</h3>

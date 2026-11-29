@@ -104,7 +104,8 @@ export function scrubBriefText(text: string, removed: Set<string>): string {
 			},
 		)
 		.replace(
-			/## From local creators\n\n<ul class="creator-videos__list">\n<\/ul>\n*/,
+			// The note line is optional: briefs from before 2026-11-28 have none.
+			/## From local creators\n\n(?:<p class="creator-videos__note">.*\n\n)?<ul class="creator-videos__list">\n<\/ul>\n*/,
 			"",
 		)
 		.replace(/ {2}- video_id: "(\d+)"\n(?: {4}.*\n)*/g, (entry, id) =>

@@ -319,9 +319,13 @@ elsewhere, and it does not reopen user-generated platforms as sources.
   removed, is taken down at the next rebuild, including from any daily brief
   that already carried the post. Removing a creator removes all of their
   posts.
-- **Embedding.** The card is our own markup, with a plain link back to
-  TikTok. TikTok's player loads only when a reader presses play, and the card
-  says so, because the player sets TikTok's cookies. The site's CSP admits
+- **Embedding (amended 2026-11-28, operator decision).** The card is our own
+  markup, with a plain link back to TikTok, around TikTok's own player. The
+  player is embedded, lazy-loaded and never started for the reader: it plays
+  when they press play inside it. Because the player sets TikTok's cookies as
+  it loads, each section of cards says so once, and the privacy page says
+  which pages carry one. Before this date the player loaded only on a press
+  and every card carried the notice. The site's CSP admits
   `https://www.tiktok.com` in `frame-src` and nothing else.
 - **Creators can connect their own accounts (amended 2026-11-12).** A
   creator who connects through TikTok Login Kit at `/connect/tiktok` is

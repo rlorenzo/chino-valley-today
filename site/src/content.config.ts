@@ -101,8 +101,9 @@ const posts = defineCollection({
 			attributions: z.array(z.string().url()).optional(),
 
 			// daily-brief only: the local creators' TikTok posts its body carries
-			// as click-to-play cards. Its presence is what makes a page ship
-			// /js/creator-video.js; the cards themselves are in the body. Only
+			// as cards. Its presence is what makes a page ship
+			// /js/creator-video.js (for briefs from before the player was
+			// embedded); the cards themselves are in the body. Only
 			// TikTok video URLs are accepted, so a bad row fails the build rather
 			// than putting an arbitrary link behind a "Watch on TikTok" label.
 			creator_videos: z.array(creatorVideo).optional(),
