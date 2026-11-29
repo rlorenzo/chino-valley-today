@@ -3,6 +3,11 @@ import { getCollection } from "astro:content";
 import CreatorVideos from "../components/CreatorVideos.astro";
 import Base from "../layouts/Base.astro";
 
+// The /connect/tiktok invitation stays hidden until the Login Kit flow is
+// live: TikTok app review, the .env keys, the Caddy route and cvt-connect
+// (deploy/README.md). Flip this when it is.
+const CONNECT_LIVE = false;
+
 // EDITORIAL.md "Local creators". Profiles are listed only for creators who
 // agreed to be featured; videos are hand-picked public posts, newest first.
 const creators = (await getCollection("creators"))
@@ -56,12 +61,18 @@ const videos = (await getCollection("creatorVideos"))
 			)
 		}
 
-		<h2>Post about the Chino Valley?</h2>
-		<p>
-			<a href="/connect/tiktok">Connect your TikTok account</a> and we will look
-			for your videos tagged #chino, #chinohills or #chinovalley. A person
-			reviews each one before it appears.
-		</p>
+		{
+			CONNECT_LIVE && (
+				<>
+					<h2>Post about the Chino Valley?</h2>
+					<p>
+						<a href="/connect/tiktok">Connect your TikTok account</a> and we
+						will look for your videos tagged #chino, #chinohills or
+						#chinovalley. A person reviews each one before it appears.
+					</p>
+				</>
+			)
+		}
 
 		<h2>Featured and want to be removed?</h2>
 		<p>
