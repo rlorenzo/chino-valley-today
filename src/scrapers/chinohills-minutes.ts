@@ -237,6 +237,9 @@ export async function readMinutesText(
 
 // A trailing video timestamp on a heading: "CONSENT CALENDAR [18:31]".
 const VIDEO_TS = /\s*\[(\d{1,2}:\d{2}(?::\d{2})?)\]$/;
+// ponytail: a caps line this long wrapped at the page margin; section labels
+// ("DISCUSSION CALENDAR") are far shorter. Tune if a new template's margin differs.
+const WRAP_WIDTH = 50;
 
 export interface MinutesItem {
 	num: number;
@@ -328,7 +331,9 @@ export function extractMinutesItems(rawText: string): MinutesItem[] {
 			// ON-" / "CALL MAINTENANCE", "... CREEK AREA WITHIN" / "MORNINGSIDE
 			// PARK" (a caps line straight after prose starts a heading; a roster
 			// name follows another name). A multi-word timestamped line only
-			// takes a line ending "-", so "PRESENTATIONS" stays a label; a
+			// takes a line ending "-" or one long enough to have hit the margin
+			// ("... POSTER/ESSAY" / "WRITING CONTEST WINNERS [16:46]",
+			// 2026-11-10), so "PRESENTATIONS" stays a label; a
 			// single-word one ("ADOPTED [42:14]") always wraps. A page-header
 			// date ("ING JUNE 9, 2026") is never taken. Take the line above back
 			// from the previous section's body.
@@ -336,6 +341,11 @@ export function extractMinutesItems(rawText: string): MinutesItem[] {
 			const oneWord = !/\s/.test(l.replace(VIDEO_TS, ""));
 			const wraps =
 				prev?.endsWith("-") ||
+				// Not a numbered Planning item ("2. MINUTES ... —APPROVED") or the
+				// last line of the staff roster ("DAVE WILLIAMS, FIRE CHIEF, ...").
+				((prev?.length ?? 0) >= WRAP_WIDTH &&
+					!/^\d+\. /.test(prev) &&
+					!(isCaps(body[k - 2] ?? "") && body[k - 2].includes(","))) ||
 				oneWord ||
 				(!VIDEO_TS.test(l) && !isCaps(body[k - 2] ?? ""));
 			if (
