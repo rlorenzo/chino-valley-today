@@ -1779,6 +1779,8 @@ export function assembleBrief(
 		const first = electionResults[0];
 		const report = parseMeta(first.meta).report;
 		const date = first.occurred_at?.slice(0, 10);
+		const status = parseMeta(first.meta).status;
+		const unofficial = typeof status !== "string" || /unofficial/i.test(status);
 		const pageLink =
 			date && inputs.electionPageExists?.(date)
 				? ` [All local results](/elections/${date}/).`
@@ -1786,7 +1788,7 @@ export function assembleBrief(
 		electionLines.push(
 			"## Election results",
 			"",
-			`*Unofficial until the county certifies them. Source: ${mdLink(
+			`*${unofficial ? "Unofficial until the county certifies them. " : ""}Source: ${mdLink(
 				`San Bernardino County Registrar of Voters${typeof report === "string" ? `, ${report}` : ""}`,
 				cite(first.source_url),
 			)}.${pageLink}*`,

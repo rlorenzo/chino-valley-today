@@ -8,7 +8,7 @@ import { fakeScraperContext } from "./__fixtures__/fake-context.ts";
 import rovResults, { parseRovResults } from "./rov-results.ts";
 
 const html = readFileSync(
-	join(import.meta.dirname, "__fixtures__/rov-results.html"),
+	join(import.meta.dirname, "__fixtures__/rov-enr.html"),
 	"utf8",
 );
 
@@ -16,7 +16,8 @@ test("parseRovResults keeps only our contests, most votes first", () => {
 	const results = parseRovResults(html);
 	assert.ok(results);
 	assert.equal(results.electionDate, "2026-11-03");
-	assert.equal(results.report, "Summary Report #5");
+	assert.equal(results.report, "website update of 11/25/2026 6:02:33 PM");
+	assert.equal(results.status, "Certified Final Results");
 	assert.deepEqual(
 		results.contests.map((c) => c.name),
 		[
@@ -25,8 +26,8 @@ test("parseRovResults keeps only our contests, most votes first", () => {
 		],
 	);
 	assert.deepEqual(results.contests[1].choices, [
-		{ name: "NO", votes: 8365, percent: "50.32%" },
-		{ name: "YES", votes: 8260, percent: "49.68%" },
+		{ name: "YES", votes: 13947, percent: "50.21%" },
+		{ name: "NO", votes: 13832, percent: "49.79%" },
 	]);
 });
 
@@ -35,19 +36,17 @@ test("parseRovResults refuses a page it does not recognize", () => {
 });
 
 test("parseRovResults refuses a contest with no vote rows", () => {
-	const noRows = html.replace(
-		/(<table id="electionContests(?!Unresolved)[^>]*>)[\s\S]*?(<\/table>)/g,
-		"$1$2",
-	);
+	const noRows = html.replace(/<tbody>[\s\S]*?<\/tbody>/g, "<tbody></tbody>");
 	assert.equal(parseRovResults(noRows), null);
 });
 
 test("parseRovResults refuses an unreadable vote count", () => {
-	assert.equal(parseRovResults(html.replace("8,365", "n/a")), null);
+	assert.equal(parseRovResults(html.replace("13,947", "n/a")), null);
 });
 
 test("run stores what the brief and results page read", async () => {
-	const url = "https://results.rov.sbcounty.gov/";
+	const url =
+		"https://www.livevoterturnout.com/ENR/sanbernardinocaenr/3/en/Index_3.html";
 	const { ctx, items } = fakeScraperContext({ [url]: html });
 	await rovResults.run(ctx);
 
@@ -59,13 +58,13 @@ test("run stores what the brief and results page read", async () => {
 		"2026-11-03:City of Chino Hills MEASURE J",
 	);
 	assert.equal(measure?.occurred_at, "2026-11-03T00:00:00.000Z");
-	assert.equal(measure?.body, "NO 8,365 (50.32%), YES 8,260 (49.68%)");
+	assert.equal(measure?.body, "YES 13,947 (50.21%), NO 13,832 (49.79%)");
 	assert.deepEqual(measure?.meta, {
-		report: "Summary Report #5",
-		status: "Final Unofficial Election Night Results",
+		report: "website update of 11/25/2026 6:02:33 PM",
+		status: "Certified Final Results",
 		choices: [
-			{ name: "NO", votes: 8365, percent: "50.32%" },
-			{ name: "YES", votes: 8260, percent: "49.68%" },
+			{ name: "YES", votes: 13947, percent: "50.21%" },
+			{ name: "NO", votes: 13832, percent: "49.79%" },
 		],
 	});
 });

@@ -1015,6 +1015,25 @@ describe("assembleBrief", () => {
 		assert.match(post.bodyMd, /\(\/elections\/2026-08-01\/\)/);
 	});
 
+	test("certified election results drop the unofficial label", () => {
+		const row = (status: string) =>
+			({
+				title: "City of Chino MEASURE F",
+				body: "YES 10 (100.00%)",
+				source_url: "https://results.rov.sbcounty.gov/",
+				occurred_at: "2026-08-01T00:00:00.000Z",
+				meta: JSON.stringify({ report: "x", status }),
+			}) as ItemRow;
+		const body = (status: string) =>
+			assembleBrief({ ...quietInputs(), electionResults: [row(status)] }, NOW)
+				.post.bodyMd;
+		assert.match(
+			body("Final Unofficial Election Night Results"),
+			/Unofficial until/,
+		);
+		assert.doesNotMatch(body("Certified Final Results"), /Unofficial until/);
+	});
+
 	test("a quiet day is weather-only, labeled plainly, with non-empty sources", () => {
 		const { post: p } = assembleBrief(quietInputs(), NOW);
 		assert.equal(p.slug, "2026-08-17-daily-brief");

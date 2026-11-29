@@ -516,15 +516,20 @@ treatment as the Champion, so nothing can invoke it.
 
 ### rov-results — San Bernardino County Registrar of Voters
 
-- **Added 2026-11-06.** One daily read of `results.rov.sbcounty.gov`, which holds
-  every contest in the current election. Contests for Chino, Chino Hills and
+- **Added 2026-11-06.** One daily read of the county's results page, which
+  holds every contest in the election. Contests for Chino, Chino Hills and
   `Chino Valley ...` bodies are stored as `election_result` items and updated in
-  place as counts change. The brief shows them for 30 days after the election.
+  place as counts change. The brief shows them for 30 days after the election,
+  without the "unofficial" line once the county labels them certified.
   `/elections/<date>/` shows them permanently and is revised about weekly when
   the counts change (`src/pipeline/election-page.ts`).
-- **Quirks:** the URL is reused for each election, so identity leads with the
-  election date. No robots.txt (404). The results page repeats the numbers in the
-  PDF and `.xlsx` linked from it.
+- **Quirks:** `results.rov.sbcounty.gov` froze at the election-night report
+  (Summary Report #5) for 2026-11-03; the canvass and the certified results
+  went to the vendor page
+  `livevoterturnout.com/ENR/sanbernardinocaenr/3/en/Index_3.html` (switched
+  2026-11-29). That URL is per election, so update `RESULTS_URL` for the next
+  one. Identity leads with the election date. Zero-vote write-in rows are
+  dropped.
 - **Link-back depth:** page-level.
 
 ### local creators (TikTok) — hand-picked, NOT a source
