@@ -119,11 +119,12 @@ summarized below; their detail is in git history and the PRs they link.
 - **LLM inference:** DigitalOcean Gradient serverless (OpenAI-compatible).
   Single `src/llm/client.ts` with per-task `{model, endpoint}` config, so any
   task can be repointed (including to Anthropic) without code changes.
-  Generator `anthropic/claude-sonnet-5-5`; judge `anthropic/claude-opus-5-5`
-  (backup `kimi-k3`); escalation `kimi-k3`. Until 2026-11-02 the generator was
-  `deepseek-v4.1-flash-1017` and the judge `glm-5.3`, under a rule that the
-  judge be a different model **family**; that rule was dropped when both moved
-  to Claude. The backup judge is still cross-family.
+  Generator `deepseek-v4.1-flash-1017`; judge `glm-5.3-flash` (backup
+  `kimi-k3.1-pro`); escalation `kimi-k3`. The judge is a different model
+  **family** from the generator. From 2026-11-02 to 2026-11-30 the generator
+  was `anthropic/claude-sonnet-5-5` and the judge `anthropic/claude-opus-5-5`;
+  both moved back to DO to end the Claude API spend, after a bake-off that
+  day.
   Gradient rejects `max_tokens` combined with `response_format: json_object`;
   the client omits it in JSON mode.
 - **Static site:** Astro, zero client JS by default. Vanilla `<script>`
