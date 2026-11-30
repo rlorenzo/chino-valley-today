@@ -3,7 +3,7 @@
  * THE EPISODE PLAYER, and the only client JS the site ships.
  *
  * Split out of PostArticle for exactly that reason. Astro hoists a component's
- * <script> into every page that renders the component, so while this lived in
+ * script tag into every page that renders the component, so while this lived in
  * PostArticle the chapter handlers were inlined into all 43 pages to serve the
  * one with an <audio> element — crossing the policy in astro.config.mjs, that
  * zero client JS is a product decision for a civic record read on phones over
