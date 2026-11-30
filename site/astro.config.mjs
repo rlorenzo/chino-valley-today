@@ -1,4 +1,6 @@
+import { satteri } from "@astrojs/markdown-satteri";
 import { defineConfig } from "astro/config";
+import { nwsOfficePlugin } from "./src/lib/nws-office.mjs";
 
 // The origin feeds canonical tags and every RSS item link, so it must match
 // wherever the build is actually served. PLAN.md ships first to
@@ -23,4 +25,5 @@ export default defineConfig({
 	// Zero client JS by default is a product decision, not a performance nicety:
 	// this is a civic record read on phones over patchy connections.
 	devToolbar: { enabled: false },
+	markdown: { processor: satteri({ hastPlugins: [nwsOfficePlugin] }) },
 });

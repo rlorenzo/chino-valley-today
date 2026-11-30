@@ -823,3 +823,39 @@ img {
 	color: var(--muted);
 	font-size: 0.92em;
 }
+
+/* --- "NWS San Diego CA" note (src/lib/nws-office.mjs). Opens on
+       hover, focus, or tap with no JS. The note spans the paragraph, not the
+       word, so it can never run off a phone screen. --- */
+:is(p, li):has(.nws-office) {
+	position: relative;
+}
+.nws-office {
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: 0;
+	padding: 0;
+	text-decoration: underline dotted;
+	text-underline-offset: 0.2em;
+	cursor: help;
+}
+.nws-office__note {
+	display: none;
+	position: absolute;
+	z-index: 10;
+	left: 0;
+	right: 0;
+	top: 100%;
+	margin-top: 0.35rem;
+	padding: 0.6rem 0.8rem;
+	background: var(--stencil);
+	color: var(--galv);
+	font-size: 0.9em;
+	line-height: 1.45;
+	text-align: left;
+}
+.nws-office:hover .nws-office__note,
+.nws-office:focus .nws-office__note {
+	display: block;
+}
