@@ -26,7 +26,8 @@ export const QUIET_IS_HEALTHY: Record<string, string | null> = {
 	// --- Civic records. An agenda listing, a meeting archive and a city news
 	// feed are archives: they do not empty because a week was slow. ---
 	"chino-legistar": null,
-	"chino-agendacenter": null,
+	"chino-agendacenter":
+		"dormant: its only body last posted Jan 2022; Council and Planning publish through Legistar",
 	"chino-news-rss": null,
 	"chinohills-agendas": null,
 	"chinohills-news-rss": null,
@@ -60,7 +61,8 @@ export const QUIET_IS_HEALTHY: Record<string, string | null> = {
 	"sbparks-events": null,
 	"cbwcd-events": null,
 	"yanksair-events": null,
-	"planesoffame-events": null,
+	"planesoffame-events":
+		"the museum's calendar can sit empty between seasons; the scraper fails if the calendar template itself disappears",
 	"cvusd-calendar": null,
 	"chinotheatre-events": null,
 

@@ -143,13 +143,18 @@ const scraper: ScraperDef = {
 			docType: "listing",
 			title: "Planes of Fame Air Museum — Events Calendar",
 		});
-		const events = parseEvents(doc.body.toString("utf8"));
+		const html = doc.body.toString("utf8");
+		const events = parseEvents(html);
 		if (events.length === 0) {
-			// This calendar is never empty in practice — the Hangar Talk series
-			// runs monthly and the page always lists several months ahead. Zero
-			// parsed blocks means the markup moved, which is a failure, not a
-			// quiet day. Throwing is what run-one.ts reads as a failed run
-			// (chinohills-swagit precedent).
+			// The calendar CAN be empty: Dec 2026 it listed nothing after the
+			// Nov 7 Hangar Talk. The "Distant Events Up" sort control renders with
+			// or without events, so its presence says the template is intact and
+			// this is a quiet run. Without it the markup moved: throw, which
+			// run-one.ts reads as a failed run (chinohills-swagit precedent).
+			if (html.includes("events-calendar?order=DESC")) {
+				ctx.note("Calendar template present but lists no events; quiet run.");
+				return;
+			}
 			throw new Error(
 				`No parsable event blocks found at ${LISTING_URL} — the .nice-shadow / ` +
 					".bold.center / a.block.h3 markup this scraper depends on has probably changed.",
