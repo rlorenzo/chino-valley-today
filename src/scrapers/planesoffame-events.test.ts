@@ -169,6 +169,16 @@ describe("run", () => {
 		assert.equal(items.length, 0);
 	});
 
+	test("an empty calendar with its template intact is a quiet run, not a failure", async () => {
+		const { ctx, items, notes } = fakeScraperContext({
+			[LISTING_URL]:
+				'<html><body><a href="https://planesoffame.org/events-calendar?order=DESC">Distant Events Up</a></body></html>',
+		});
+		await scraper.run(ctx);
+		assert.equal(items.length, 0);
+		assert.ok(notes.some((n) => n.includes("quiet run")));
+	});
+
 	test("skips an undated block with a note instead of failing the run", async () => {
 		const broken = FIXTURE.replace(
 			"5<sup>th</sup> of September, 2026",

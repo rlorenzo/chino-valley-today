@@ -174,6 +174,23 @@ test("check-tos-drift watchdog and reset suite", async (t) => {
 	});
 
 	await t.test(
+		"a fetch_error hold clears once the terms fetch again and match",
+		async () => {
+			const fetcher = createMockFetcher({ body: matchingBody });
+			const res = await checkSingleSourceTos(targetSource, {
+				db,
+				fetcher,
+				now: "2026-08-18T15:30:00.000Z",
+			});
+			assert.equal(res.ok, true);
+			assert.equal(res.status, "enabled");
+			const inDb = db.getSourceTosStatus(targetSource);
+			assert.equal(inDb.status, "enabled");
+			assert.equal(inDb.heldReason, null);
+		},
+	);
+
+	await t.test(
 		"operator reset workflow clears hold when hash matches",
 		async () => {
 			const fetcher = createMockFetcher({ body: matchingBody });

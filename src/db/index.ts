@@ -458,6 +458,18 @@ export function openDb(path: string = DB_PATH) {
 		// A matching hash records the observation but never clears an existing
 		// hold. Coming back online is an operator decision (resetSourceTosHold),
 		// because the hold may rest on something this check cannot see.
+		// The one exception is a fetch_error hold: it rests only on the terms not
+		// having been read, and they just were, matching what a human reviewed.
+		// Without this, one robots.txt timeout held bulldogtimes-news for a week
+		// and staled /health until someone ran --reset.
+		if (
+			current.status === "held" &&
+			current.heldReason?.startsWith("fetch_error")
+		) {
+			db.prepare(
+				`UPDATE source_tos_status SET status = 'enabled', held_reason = NULL WHERE source_key = ?`,
+			).run(sourceKey);
+		}
 		recordSourceTosObservation(sourceKey, opts);
 	}
 
