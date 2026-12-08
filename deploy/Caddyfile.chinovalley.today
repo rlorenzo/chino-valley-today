@@ -44,14 +44,12 @@ chinovalley.today, www.chinovalley.today {
 	# required here: left automatic, Caddy would keep failing ACME behind the
 	# proxy and burn Let's Encrypt rate limits.
 	#
-	# client_auth enforces Cloudflare Authenticated Origin Pulls (turned on in
-	# SSL/TLS -> Origin Server for the zone): a TLS handshake without
-	# Cloudflare's client certificate is refused, so the origin only answers
-	# traffic that came through the proxy. Chosen over an IP allowlist of
-	# Cloudflare's ranges because nothing here goes stale. The CA file is
-	# https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem
-	# (expires 2029-11-01). On the droplet this block is a shared
-	# `(cloudflare_only)` snippet, because the co-tenant sites use it too.
+	# client_auth only accepts connections from Cloudflare. Before using it,
+	# turn on Authenticated Origin Pulls (SSL/TLS -> Origin Server) and save
+	# Cloudflare's CA to the trust_pool path:
+	# https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/
+	# Without Authenticated Origin Pulls, every request fails; delete the
+	# client_auth block if you are not behind Cloudflare.
 	tls /etc/caddy/certs/chinovalley.today.pem /etc/caddy/certs/chinovalley.today.key {
 		client_auth {
 			mode require_and_verify
