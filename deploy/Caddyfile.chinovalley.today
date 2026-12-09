@@ -43,7 +43,19 @@ chinovalley.today, www.chinovalley.today {
 	# Explicit cert disables Caddy's automatic HTTPS for this site, which is
 	# required here: left automatic, Caddy would keep failing ACME behind the
 	# proxy and burn Let's Encrypt rate limits.
-	tls /etc/caddy/certs/chinovalley.today.pem /etc/caddy/certs/chinovalley.today.key
+	#
+	# client_auth only accepts connections from Cloudflare. Before using it,
+	# turn on Authenticated Origin Pulls (SSL/TLS -> Origin Server) and save
+	# Cloudflare's CA to the trust_pool path:
+	# https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/
+	# Without Authenticated Origin Pulls, every request fails; delete the
+	# client_auth block if you are not behind Cloudflare.
+	tls /etc/caddy/certs/chinovalley.today.pem /etc/caddy/certs/chinovalley.today.key {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/caddy/certs/cloudflare-aop-ca.pem
+		}
+	}
 
 	# Static, with one exception: /connect/tiktok* goes to cvt-connect, where a
 	# local creator authorizes us to read their public video list (EDITORIAL.md
