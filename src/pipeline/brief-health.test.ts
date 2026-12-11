@@ -339,6 +339,15 @@ describe("checkDegradedSources", () => {
 		assert.equal(res.degraded, true);
 	});
 
+	test("a paused source is not degraded however its runs go", () => {
+		const db = openDb(":memory:");
+		for (let i = 0; i < 3; i++) insertRun(db, "chino-legistar", "failure", 0);
+
+		const [res] = checkDegradedSources(db, ["chino-legistar"]);
+		assert.equal(res.degraded, false);
+		assert.match(res.reason, /^paused: /);
+	});
+
 	test("a manual-pull source failing on its timer is healthy until the pull is overdue", () => {
 		const db = openDb(":memory:");
 		insertRunAt(db, "chinohills-swagit", "success", "2026-09-18T20:00:00.000Z");
