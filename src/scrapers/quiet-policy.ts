@@ -96,4 +96,6 @@ export const QUIET_IS_HEALTHY: Record<string, string | null> = {
 	// --- Hand-dropped minutes. ---
 	"chinohills-minutes":
 		"the drop directory is empty between hand-pulls, which is its normal state",
+	"chino-legistar-drop":
+		"the drop directory is empty between hand-pulls, which is its normal state",
 };

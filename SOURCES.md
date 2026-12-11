@@ -21,6 +21,14 @@ whenever a source changes behavior.
 - **Link-back depth:** item-level (`LegislationDetail.aspx?ID=...&GUID=...`), meeting-level fallback (`EventInSiteURL`).
 - **Reliability guess:** high (stable vendor API).
 
+### chino-legistar-drop — Chino agendas and minutes, hand-saved from Legistar
+
+- **Method:** none. A person saves the agenda or minutes PDF from `chino.legistar.com` in a browser and drops it in `data/incoming/chino-legistar/` as `chino-<body>-<YYYY-MM-DD>-(agenda|minutes).pdf`. Fills in for `chino-legistar` when the Web API is unavailable. See the `chino-legistar-drop` skill.
+- **Items:** one per numbered agenda item; `agenda_item` from agendas, `minutes_item` from minutes. Numbering restarts after the closed session, so items are keyed by position and the printed number is kept in `meta.agendaNumber`.
+- **Checks:** the filename date must equal the first date in the document (its masthead); items name other meetings' dates, so "any date matches" is not enough.
+- **Link-back depth:** the Legistar calendar page only.
+- **Votes:** not extracted; minutes text carries the motions.
+
 ### chino-agendacenter — Chino CivicEngage Agenda Center (commissions)
 
 - **Method:** HTML listing at `cityofchino.org/agendacenter` + agenda PDFs (`/AgendaCenter/ViewFile/Agenda/_MMDDYYYY-<id>`); PDF text via pdf-parse.

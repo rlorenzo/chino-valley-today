@@ -82,22 +82,24 @@ function redactCaseCaptions(text: string): string {
 	);
 }
 
-function itemsFor(
-	db: ReadDb,
-	sourceKey: string,
-	itemType: string,
-	isoDate: string,
-): BundleItem[] {
-	const rows = db.raw
-		.prepare(
-			`SELECT i.item_type, i.title, i.body, i.source_url, i.meta, i.occurred_at,
+// A section's sources in precedence order: the first key with items for the
+// date supplies all of them, so a fallback source never doubles the primary.
+type Slot = { keys: string[]; type: string } | null;
+
+function itemsFor(db: ReadDb, slot: Slot, isoDate: string): BundleItem[] {
+	if (!slot) return [];
+	const stmt = db.raw.prepare(
+		`SELECT i.item_type, i.title, i.body, i.source_url, i.meta, i.occurred_at,
               d.content_hash
        FROM items i JOIN documents d ON i.document_id = d.id JOIN sources s ON d.source_id = s.id
        WHERE s.key = ? AND i.item_type = ? AND substr(COALESCE(i.occurred_at, d.meeting_date, ''), 1, 10) = ?
        ORDER BY i.id`,
-		)
-		.all(sourceKey, itemType, isoDate) as unknown as RawItemRow[];
-	return rows.map(toBundleItem);
+	);
+	for (const key of slot.keys) {
+		const rows = stmt.all(key, slot.type, isoDate) as unknown as RawItemRow[];
+		if (rows.length > 0) return rows.map(toBundleItem);
+	}
+	return [];
 }
 
 // A recap target = a (city bundle) where at least an agenda or a transcript
@@ -107,36 +109,45 @@ const TARGET_SHAPES: Array<{
 	sourceKey: string; // primary key used in targetKey + display
 	bodyName: string; // default; refined from agenda-item meta when available
 	cityPrefix?: string;
-	agenda: { key: string; type: string } | null;
-	votes: { key: string; type: string } | null;
-	minutes: { key: string; type: string } | null;
-	transcript: { key: string; type: string } | null;
+	agenda: Slot;
+	votes: Slot;
+	minutes: Slot;
+	transcript: Slot;
 }> = [
 	{
 		sourceKey: "chino-legistar",
 		bodyName: "Chino City Council",
 		cityPrefix: "Chino",
-		agenda: { key: "chino-legistar", type: "agenda_item" },
-		votes: { key: "chino-legistar", type: "vote" },
-		minutes: null, // Legistar carries outcomes on the agenda items and votes
-		transcript: { key: "chino-youtube-captions", type: "transcript_segment" }, // chinotv3 channel
+		// Hand-saved agendas fill in when the Web API cannot.
+		agenda: {
+			keys: ["chino-legistar", "chino-legistar-drop"],
+			type: "agenda_item",
+		},
+		votes: { keys: ["chino-legistar"], type: "vote" },
+		// The API carries outcomes on agenda items and votes; hand-saved minutes
+		// carry them as text.
+		minutes: { keys: ["chino-legistar-drop"], type: "minutes_item" },
+		transcript: {
+			keys: ["chino-youtube-captions"],
+			type: "transcript_segment",
+		}, // chinotv3 channel
 	},
 	{
 		sourceKey: "chinohills-swagit",
 		bodyName: "Chino Hills City Council",
 		cityPrefix: "Chino Hills",
-		agenda: { key: "chinohills-agendas", type: "agenda_item" },
+		agenda: { keys: ["chinohills-agendas"], type: "agenda_item" },
 		votes: null, // not parsed out of the minutes yet; see chinohills-minutes.ts
-		minutes: { key: "chinohills-minutes", type: "agenda_item" }, // hand-dropped from Laserfiche
-		transcript: { key: "chinohills-swagit", type: "transcript_segment" },
+		minutes: { keys: ["chinohills-minutes"], type: "agenda_item" }, // hand-dropped from Laserfiche
+		transcript: { keys: ["chinohills-swagit"], type: "transcript_segment" },
 	},
 	{
 		sourceKey: "youtube-captions",
 		bodyName: "CVUSD Board of Education",
-		agenda: { key: "cvusd-board", type: "agenda_item" }, // empty today (robots-blocked PDFs); listing events excluded — not agenda content
+		agenda: { keys: ["cvusd-board"], type: "agenda_item" }, // empty today (robots-blocked PDFs); listing events excluded — not agenda content
 		votes: null,
 		minutes: null,
-		transcript: { key: "youtube-captions", type: "transcript_segment" },
+		transcript: { keys: ["youtube-captions"], type: "transcript_segment" },
 	},
 ];
 
@@ -156,20 +167,21 @@ export function listRecapTargets(
 		counts: Record<string, number>;
 	}> = [];
 	for (const shape of TARGET_SHAPES) {
+		// Dates come from exactly the (source, type) pairs assembleBundle reads
+		// for its non-empty check; votes alone never make a target.
+		const pairs = [shape.agenda, shape.minutes, shape.transcript].flatMap(
+			(slot) => (slot ? slot.keys.map((key) => [key, slot.type]) : []),
+		);
 		const dateRows = db.raw
 			.prepare(
 				`SELECT DISTINCT substr(COALESCE(i.occurred_at, d.meeting_date, ''), 1, 10) AS day
          FROM items i JOIN documents d ON i.document_id = d.id JOIN sources s ON d.source_id = s.id
-         WHERE s.key IN (?, ?, ?, ?) AND i.item_type IN ('agenda_item','transcript_segment')
+         WHERE (${pairs.map(() => "(s.key = ? AND i.item_type = ?)").join(" OR ")})
            AND day != '' AND day >= ? ORDER BY day DESC`,
 			)
-			.all(
-				shape.agenda?.key ?? shape.sourceKey,
-				shape.transcript?.key ?? shape.sourceKey,
-				shape.minutes?.key ?? shape.sourceKey,
-				shape.sourceKey,
-				opts.since ?? "",
-			) as unknown as Array<{ day: string }>;
+			.all(...pairs.flat(), opts.since ?? "") as unknown as Array<{
+			day: string;
+		}>;
 		for (const { day } of dateRows) {
 			const bundle = assembleBundle(db, shape.sourceKey, day);
 			if (!bundle) continue;
@@ -207,18 +219,10 @@ export function assembleBundle(
 ): MeetingBundle | null {
 	const shape = TARGET_SHAPES.find((s) => s.sourceKey === sourceKey);
 	if (!shape) return null;
-	const agendaItems = shape.agenda
-		? itemsFor(db, shape.agenda.key, shape.agenda.type, isoDate)
-		: [];
-	const votes = shape.votes
-		? itemsFor(db, shape.votes.key, shape.votes.type, isoDate)
-		: [];
-	const minutesItems = shape.minutes
-		? itemsFor(db, shape.minutes.key, shape.minutes.type, isoDate)
-		: [];
-	const transcriptSegments = shape.transcript
-		? itemsFor(db, shape.transcript.key, shape.transcript.type, isoDate)
-		: [];
+	const agendaItems = itemsFor(db, shape.agenda, isoDate);
+	const votes = itemsFor(db, shape.votes, isoDate);
+	const minutesItems = itemsFor(db, shape.minutes, isoDate);
+	const transcriptSegments = itemsFor(db, shape.transcript, isoDate);
 	if (
 		agendaItems.length === 0 &&
 		minutesItems.length === 0 &&

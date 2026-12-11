@@ -52,6 +52,9 @@ export const SCRAPERS: Record<string, string> = {
 	// Minutes are ingested from a hand-dropped directory, not fetched: the
 	// Laserfiche host that publishes them disallows automated retrieval.
 	"chinohills-minutes": "./scrapers/chinohills-minutes.ts",
+	// Chino agendas and minutes saved by hand from Legistar, for meetings the
+	// Web API cannot supply.
+	"chino-legistar-drop": "./scrapers/chino-legistar-drop.ts",
 	// Earthquakes (2026-09-02). Federal, public domain, no robots.txt.
 	"usgs-quakes": "./scrapers/usgs-quakes.ts",
 	// Second Chino Airport museum (2026-09-04). No API; server-rendered listing.

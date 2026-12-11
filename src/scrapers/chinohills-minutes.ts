@@ -54,11 +54,13 @@ const repoRoot = join(import.meta.dirname, "..", "..");
 // Overridable so the test can point at a fixture directory; production uses
 // the default. Relative values resolve against the repo root, not the process
 // working directory, so a run from anywhere finds the same drop.
-function dropDir(): string {
-	const configured =
-		process.env.CVT_MINUTES_DROP_DIR ?? "data/incoming/chinohills-minutes";
+export function resolveDropDir(envVar: string, fallback: string): string {
+	const configured = process.env[envVar] ?? fallback;
 	return isAbsolute(configured) ? configured : join(repoRoot, configured);
 }
+
+const dropDir = () =>
+	resolveDropDir("CVT_MINUTES_DROP_DIR", "data/incoming/chinohills-minutes");
 
 // The eight bodies, each with the Laserfiche folder a reader should open. These
 // URLs are recorded on items and documents as the reader-facing link; nothing
@@ -159,7 +161,7 @@ export function parseFilename(filename: string): ParsedName | string {
 // absent ones: they attach the wrong record to a meeting. Absence of any date
 // in the text is not evidence of a mismatch (scanned minutes OCR poorly), so
 // that case passes with a note rather than failing.
-const MONTHS = [
+export const MONTHS = [
 	"january",
 	"february",
 	"march",
