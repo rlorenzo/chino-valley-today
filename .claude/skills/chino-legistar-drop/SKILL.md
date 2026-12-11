@@ -63,8 +63,10 @@ rm -rf $T
 Check the item titles against the PDF. A minutes file may number or lay out
 items differently from an agenda. If items are missing or run together, stop
 and fix the splitter (`extractNumberedItems`) on a branch rather than ingest a
-bad parse. Ingest is content-addressed, so a re-ingest after a fix adds a
-second document instead of replacing the first.
+bad parse. Ingest cannot be undone by re-dropping: the same bytes are
+skipped by hash, and a renamed or re-parsed copy adds rows beside the old ones
+rather than replacing them. Fixing a bad ingest means deleting its rows on the
+droplet, which needs Rex's go-ahead. Get it right before step 4.
 
 ### 3. Confirm with Rex
 
