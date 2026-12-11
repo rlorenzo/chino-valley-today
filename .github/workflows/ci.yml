@@ -37,6 +37,18 @@ jobs:
       # to a developer machine.
       - run: npm ci
 
+      # The site has its own package.json and lockfile, and the host builds it
+      # with `npm ci`, which refuses a lockfile out of sync with package.json.
+      # Nothing here installed it, so PR #159 merged with mismatched pins and
+      # the next morning's brief build failed on the droplet.
+      - name: Install site dependencies
+        run: npm ci
+        working-directory: site
+
+      - name: Site tests
+        run: node --test "src/**/*.test.mjs"
+        working-directory: site
+
       - name: Typecheck
         run: npm run typecheck
 
