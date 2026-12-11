@@ -39,6 +39,13 @@ something, list the gaps and offer to run the `chinohills-minutes` skill.
 A capture in Chrome needs Rex watching, so ask him to confirm before
 starting it. If he declines, carry on.
 
+While `chino-legistar` is paused (`PAUSED_SOURCES` in
+`src/pipeline/source-health.ts`), Chino targets get no agenda items or votes
+from the API. List Chino meetings from the last 45 days with
+`agendaItems: 0`, and ask Rex to save their agendas and minutes from
+chino.legistar.com. Then run the `chino-legistar-drop` skill. Claude never
+fetches from Legistar itself, in Chrome or otherwise.
+
 ## 2. Pull transcripts
 
 YouTube (bot check) and Swagit (HTTP 403) block the droplet's IP, so no timer

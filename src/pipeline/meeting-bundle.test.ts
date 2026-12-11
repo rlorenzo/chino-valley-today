@@ -60,3 +60,52 @@ test("closed-session case captions never reach the prompt or the gate corpus", (
 	assert.doesNotMatch(bundle.inputCorpus, /Roe|Doe/);
 	assert.match(renderBundleForPrompt(bundle), /Name of case: \[withheld/);
 });
+
+test("hand-saved Chino agendas and minutes join the Chino recap bundle", () => {
+	const CAL = "https://chino.legistar.com/Calendar.aspx";
+	const db = openDb(":memory:");
+	db.raw.exec(`
+		INSERT OR IGNORE INTO sources (key, name, base_url, method)
+		  VALUES ('chino-legistar-drop', 'Chino drop', 'https://chino.legistar.com', 'pdf');
+		INSERT INTO documents (id, source_id, url, doc_type, meeting_date, fetched_at, content_hash, raw_path)
+		  SELECT 1, id, '${CAL}', 'agenda', '2026-12-01', '2026-12-11', 'a', 'x'
+		  FROM sources WHERE key = 'chino-legistar-drop';
+		INSERT INTO documents (id, source_id, url, doc_type, meeting_date, fetched_at, content_hash, raw_path)
+		  SELECT 2, id, '${CAL}', 'minutes', '2026-12-01', '2026-12-11', 'm', 'y'
+		  FROM sources WHERE key = 'chino-legistar-drop';
+		INSERT INTO items (document_id, source_url, item_type, external_id, title, body, meta, occurred_at)
+		  VALUES (1, '${CAL}', 'agenda_item', 'city-council-2026-12-01-agenda-1',
+		    'Warrants', 'Approve expenses.', '{"eventBodyName":"City Council"}', '2026-12-01'),
+		         (2, '${CAL}', 'minutes_item', 'city-council-2026-12-01-minutes-1',
+		    'Warrants', 'Approved 5-0.', '{"eventBodyName":"City Council"}', '2026-12-01');
+	`);
+
+	const bundle = assembleBundle(db, "chino-legistar", "2026-12-01");
+	assert.ok(bundle);
+	assert.equal(bundle.bodyName, "Chino City Council");
+	assert.equal(bundle.agendaItems.length, 1);
+	assert.equal(bundle.minutesItems.length, 1);
+	assert.deepEqual(bundle.allowedUrls, [CAL]);
+
+	const [target] = listRecapTargets(db);
+	assert.equal(target.targetKey, "chino-legistar:2026-12-01");
+	assert.equal(target.counts.minutesItems, 1);
+
+	// Once the API has the same meeting, its agenda wins and the drop's is not
+	// added on top.
+	db.raw.exec(`
+		INSERT OR IGNORE INTO sources (key, name, base_url, method)
+		  VALUES ('chino-legistar', 'Chino Legistar', 'https://webapi.legistar.com', 'api');
+		INSERT INTO documents (id, source_id, url, doc_type, meeting_date, fetched_at, content_hash, raw_path)
+		  SELECT 3, id, '${CAL}', 'agenda', '2026-12-01', '2026-12-11', 'api', 'z'
+		  FROM sources WHERE key = 'chino-legistar';
+		INSERT INTO items (document_id, source_url, item_type, external_id, title, body, meta, occurred_at)
+		  VALUES (3, '${CAL}', 'agenda_item', 'api-1', 'Warrants (API)', 'Approve.',
+		    '{"eventBodyName":"City Council"}', '2026-12-01');
+	`);
+	const both = assembleBundle(db, "chino-legistar", "2026-12-01");
+	assert.deepEqual(
+		both?.agendaItems.map((i) => i.title),
+		["Warrants (API)"],
+	);
+});
