@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before } from "node:test";
 import { openDb } from "./db/index.ts";
+import { PAUSED_SOURCES } from "./pipeline/source-health.ts";
 import { ROOT } from "./store.ts";
 
 // run-one.ts is a top-level script that calls process.exit, so it can only be
@@ -208,4 +209,19 @@ test("run-one.ts does not gate an ungated civic source, even with a stray held r
 		.get(UNGATED_KEY) as unknown as { status: string; error_message: string };
 	assert.equal(run.status, "failure");
 	assert.match(run.error_message, /unexpected network call/);
+});
+
+test("run-one.ts skips a paused source without fetching and exits 0", (t) => {
+	const key = Object.keys(PAUSED_SOURCES)[0];
+	if (!key) return t.skip("no source is paused");
+	const runsBefore = countRows(dbPath, "scrape_runs");
+	const result = spawnSync(
+		process.execPath,
+		["--import", blockNetworkPreload, "src/run-one.ts", key],
+		{ cwd: ROOT, env: { ...process.env, CVT_DB: dbPath }, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.match(result.stdout, new RegExp(`Scraper ${key} is paused: `));
+	assert.doesNotMatch(result.stderr, /unexpected network call/);
+	assert.equal(countRows(dbPath, "scrape_runs"), runsBefore);
 });
