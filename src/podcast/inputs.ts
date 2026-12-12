@@ -11,6 +11,7 @@ import { parsePostFile } from "../admin/render.ts";
 import type { Db } from "../db/index.ts";
 import {
 	CALENDAR_SOURCES,
+	heldForReview,
 	laTimeOf,
 	railEntries,
 	selectUpcomingEvents,
@@ -243,15 +244,24 @@ export function standingProgramTitles(
 }
 
 /**
- * One listing per title per day. Two calendars carrying the same meeting is
- * routine — W38 had "City Council - Regular Meeting" twice — and a script that
- * reads both sounds broken. Which of two listings survives is arbitrary — they
- * name the same event — so dedupeByKey's last-wins is as good as first-wins.
+ * One listing per title per day and start time. Two calendars carrying the
+ * same meeting is routine — W38 had "City Council - Regular Meeting" twice —
+ * and a script that reads both sounds broken. Same-title sessions at different
+ * times (a 10 AM and a 2 PM craft session) are distinct and both kept; a
+ * listing with no clock time is dropped when a timed listing of that title
+ * exists that day. Which of two listings of one session survives is
+ * arbitrary, so dedupeByKey's last-wins is fine.
  */
-export function dedupeEvents<T extends { title: string; date: string }>(
-	events: T[],
-): T[] {
-	return dedupeByKey(events, (e) => `${e.date}|${normalizeTitle(e.title)}`);
+export function dedupeEvents<
+	T extends { title: string; date: string; time?: string | null },
+>(events: T[]): T[] {
+	const day = (e: T) => `${e.date}|${normalizeTitle(e.title)}`;
+	const minutes = (e: T) => minutesOfDay(e.time ?? null);
+	const timedDays = new Set(events.filter((e) => minutes(e) !== null).map(day));
+	return dedupeByKey(
+		events.filter((e) => minutes(e) !== null || !timedDays.has(day(e))),
+		(e) => `${day(e)}|${minutes(e) ?? ""}`,
+	);
 }
 
 /**
@@ -363,10 +373,11 @@ export function podcastInputs(
 	// the SUNDAY before the episode because selectUpcomingEvents is exclusive of
 	// its anchor day, so a 7-day horizon from Sunday is Monday..Sunday — the
 	// week the episode previews.
+	// Unapproved rows must not count toward a standing program either.
 	const calendar = queryItems(db, {
 		sourceKeys: CALENDAR_SOURCES,
 		itemTypes: ["event"],
-	});
+	}).filter((row) => !heldForReview(row));
 	const standing = standingProgramTitles(calendar, mondayDate);
 	const events = stillAhead(
 		dedupeEvents(

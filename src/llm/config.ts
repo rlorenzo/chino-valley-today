@@ -12,7 +12,12 @@ try {
 	// no .env yet — fine for everything except live LLM calls
 }
 
-export type LlmTask = "generator" | "judge" | "judge_backup" | "escalation";
+export type LlmTask =
+	| "generator"
+	| "judge"
+	| "judge_backup"
+	| "escalation"
+	| "vision";
 
 export interface TaskConfig {
 	model: string;
@@ -73,6 +78,14 @@ export const LLM_TASKS: Record<LlmTask, TaskConfig> = {
 		model: process.env.CVT_MODEL_ESCALATION ?? "kimi-k3",
 		endpoint: DO_ENDPOINT,
 		temperature: 0.1,
+	},
+	// Reads event flyers that arrive only as images (cym-newsletter-mail). The
+	// one vision model a standard DO key can call; it takes at most 4 images
+	// per request, so callers send one image at a time.
+	vision: {
+		model: process.env.CVT_MODEL_VISION ?? "nemotron-3.5-super-vl",
+		endpoint: DO_ENDPOINT,
+		temperature: 0,
 	},
 };
 

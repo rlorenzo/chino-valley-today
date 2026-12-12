@@ -65,6 +65,8 @@ export const QUIET_IS_HEALTHY: Record<string, string | null> = {
 		"the museum's calendar can sit empty between seasons; the scraper fails if the calendar template itself disappears",
 	"cvusd-calendar": null,
 	"chinotheatre-events": null,
+	"cym-newsletter-mail":
+		"the museum sends about one newsletter a month, and a flyer already read is skipped, so most runs store nothing",
 
 	// --- Secondary press. The two dailies/weeklies must produce; the student
 	// papers and regional outlets are quiet by design. ---

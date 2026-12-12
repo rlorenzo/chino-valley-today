@@ -18,6 +18,7 @@
 		"tracker": "node src/pipeline/business-tracker.ts",
 		"podcast": "node src/podcast/run.ts",
 		"admin": "node src/admin/server.ts",
+		"cym:review": "node src/cym-review.ts",
 		"backup": "bash scripts/interim-backup.sh",
 		"test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
 		"test:integration": "bash scripts/run-integration-tests.sh",

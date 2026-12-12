@@ -7,7 +7,7 @@
 // article text, so the teaser truncation in feed-press.ts is load-bearing
 // here: the raw description must never reach `body`.
 
-import { laOffsetMinutes } from "./civicplus-rss.ts";
+import { laWallToIso } from "./civicplus-rss.ts";
 import { chinoKeywordFilter, runFeedPress } from "./feed-press.ts";
 import type { ScraperDef } from "./types.ts";
 
@@ -59,7 +59,7 @@ export function nbc4PubDateToIso(pubDate: string | undefined): string | null {
 		parseInt(minStr, 10),
 		parseInt(secStr, 10),
 	);
-	return new Date(naiveUtc - laOffsetMinutes(naiveUtc) * 60000).toISOString();
+	return laWallToIso(naiveUtc);
 }
 
 const scraper: ScraperDef = {

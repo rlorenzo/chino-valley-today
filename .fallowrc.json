@@ -27,8 +27,7 @@
 		"src/scrapers/*.ts",
 		"src/**/*.test.ts",
 		"scripts/**/*.test.ts",
-		// Run by hand: `node --test site/src/lib/nws-office.test.mjs` (site deps
-		// are not installed in root CI).
+		// Run by CI's "Site tests" step, from site/ with the site's own deps.
 		"site/src/**/*.test.mjs",
 		// Browser scripts served from site/public/ and loaded by a <script src>,
 		// which no import graph sees (components/CreatorVideoScript.astro).

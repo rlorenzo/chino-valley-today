@@ -34,6 +34,15 @@ export const MANUAL_PULL_GRACE_DAYS: Record<string, number> = {
 	"youtube-captions": 8,
 };
 
+// Sources whose failures are known and waiting on someone outside the project,
+// with the reason /health prints instead of flagging them. Keep this short and
+// remove an entry as soon as the source can run again: a pause hides real
+// failures for as long as it stands.
+export const PAUSED_SOURCES: Record<string, string> = {
+	"chino-legistar":
+		"Legistar refuses non-browser clients (HTTP 403); waiting on a Web API token from the City. Hand-saved agendas and minutes cover the gap.",
+};
+
 // run-one.ts records a ToS-held source as a failed run with this prefix.
 const HELD_PREFIX = "Scraper held:";
 
@@ -75,6 +84,11 @@ export function checkDegradedSources(
 	);
 	return sourceKeys.map((sourceKey) => {
 		const runs = lastRuns.all(sourceKey) as ScrapeRunSummary[];
+
+		const paused = PAUSED_SOURCES[sourceKey];
+		if (paused) {
+			return { sourceKey, degraded: false, reason: `paused: ${paused}`, runs };
+		}
 
 		// A hold the registry declares is a standing decision. A hold the drift
 		// check raised is a question nobody has answered yet, so it falls through
