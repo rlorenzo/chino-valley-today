@@ -751,6 +751,21 @@ describe("groupHolidayClosures", () => {
 });
 
 describe("selectUpcomingEvents", () => {
+	test("LLM-read events stay off until approved", () => {
+		const held = (approved: boolean) =>
+			item({
+				source_key: "cym-newsletter-mail",
+				title: approved ? "Approved" : "Pending",
+				external_id: approved ? "a" : "p",
+				occurred_at: "2026-08-25T18:00:00.000Z",
+				meta: JSON.stringify({ review: approved ? "approved" : "pending" }),
+			});
+		assert.deepEqual(
+			selectUpcomingEvents([held(false), held(true)], NOW).map((e) => e.title),
+			["Approved"],
+		);
+	});
+
 	test("the default horizon is 30 LA days, exclusive of today", () => {
 		const rows = [
 			item({
@@ -1446,8 +1461,8 @@ describe("buildDailyBrief: city Alert Center query split", () => {
 });
 
 describe("DAILY_BRIEF_PREREQUISITE_SOURCES", () => {
-	test("contains exactly the 19 canonical prerequisite source keys", () => {
-		assert.equal(DAILY_BRIEF_PREREQUISITE_SOURCES.length, 19);
+	test("contains exactly the 20 canonical prerequisite source keys", () => {
+		assert.equal(DAILY_BRIEF_PREREQUISITE_SOURCES.length, 20);
 		assert.deepEqual(
 			[...DAILY_BRIEF_PREREQUISITE_SOURCES],
 			[
@@ -1469,6 +1484,7 @@ describe("DAILY_BRIEF_PREREQUISITE_SOURCES", () => {
 				"planesoffame-events",
 				"cvusd-calendar",
 				"chinotheatre-events",
+				"cym-newsletter-mail",
 				"abc-licenses",
 			],
 		);

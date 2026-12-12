@@ -712,6 +712,7 @@ export function openDb(path: string = DB_PATH) {
 		touchDocument,
 		insertDocument,
 		insertItem,
+		atomically,
 		startScrapeRun,
 		finishScrapeRun,
 		getSourceTosStatus,

@@ -103,6 +103,8 @@ summarized below; their detail is in git history and the PRs they link.
    Conditional GET where supported; never re-fetch unchanged documents.
    Secondary press is fetchable under exactly these rules, with published
    output limited to short attributed summaries (EDITORIAL.md).
+   One exception: images embedded in email delivered to our subscribed
+   mailbox may be loaded to render it (EDITORIAL.md).
 6. **A source being down for a day is normal.** It must not cost us the other
    twelve. Only `nws-forecast` and `nws-alerts` block the daily brief, because
    a brief showing no alert *because the alert feed failed* asserts something

@@ -55,6 +55,15 @@ export function laOffsetMinutes(approxUtcMs: number): number {
 	);
 }
 
+// LA wall clock (given as Date.UTC of its fields) -> UTC ISO string. The offset
+// is looked up twice: the first guess reads it at the wall time taken as UTC,
+// which is the wrong side of a DST switch for a few hours (9 AM on spring-
+// forward day came out 17:00Z, not 16:00Z); the second reads it at that guess.
+export function laWallToIso(naiveUtc: number): string {
+	const guess = naiveUtc - laOffsetMinutes(naiveUtc) * 60_000;
+	return new Date(naiveUtc - laOffsetMinutes(guess) * 60_000).toISOString();
+}
+
 // The America/Los_Angeles calendar date `days` away from `now`, as YYYY-MM-DD,
 // for building the query windows event APIs want. Takes `now` explicitly so
 // tests are deterministic. Calendar-day arithmetic (resolve the LA date first,
@@ -112,7 +121,7 @@ export function localDateTimeToIso(
 		}
 	}
 	const naiveUtc = Date.UTC(year, mo, day, hour, minute);
-	return new Date(naiveUtc - laOffsetMinutes(naiveUtc) * 60000).toISOString();
+	return laWallToIso(naiveUtc);
 }
 
 export interface FeedItem {

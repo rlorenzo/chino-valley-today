@@ -31,10 +31,10 @@
 // The API returns correct DST-aware offsets in start_datetime for timed events
 // ("2026-12-03T19:00:00-08:00" vs "2026-09-12T19:00:00-07:00"), so no timezone
 // math is needed for those. All-day events give a bare "YYYY-MM-DD" instead,
-// which is resolved to LA midnight via the shared laOffsetMinutes helper.
+// which is resolved to LA midnight via the shared laWallToIso helper.
 
 import { setTimeout as sleep } from "node:timers/promises";
-import { laDateOffset, laOffsetMinutes } from "./civicplus-rss.ts";
+import { laDateOffset, laWallToIso } from "./civicplus-rss.ts";
 import { resolveDocumentId } from "./document-linkage.ts";
 import type { NewItemInput, ScraperDef } from "./types.ts";
 
@@ -122,7 +122,7 @@ export function laMidnightIso(dateStr: string): string | null {
 	const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
 	if (!m) return null;
 	const naiveUtc = Date.UTC(+m[1], +m[2] - 1, +m[3]);
-	return new Date(naiveUtc - laOffsetMinutes(naiveUtc) * 60000).toISOString();
+	return laWallToIso(naiveUtc);
 }
 
 // The instant an event starts. Timed events already carry a correct offset from

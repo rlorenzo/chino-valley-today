@@ -90,6 +90,19 @@ post was built from, rendered for a person.
   timestamps), and links only. The recap may state what was decided and who
   voted how; it may not describe motives, tone, or sides beyond quoted words.
 
+## Images embedded in subscribed email (decided 2026-12-11)
+
+- A newsletter delivered to our subscribed mailbox may have its embedded
+  images fetched, as a mail client does to render it, even when the image
+  host's robots.txt disallows crawlers. robots.txt governs crawling; loading
+  the images of a message we were sent is reading that message.
+- Scope: only image URLs embedded in such a message, on a host the scraper
+  allow-lists. Never links, tracking pixels, or click-tracking URLs, and
+  never any other page on that host.
+- First use: `cym-newsletter-mail` (Chino Youth Museum flyers on
+  mcusercontent.com). Anything read from those images by an LLM is held for
+  human approval before it publishes (calendar items stay zero-LLM).
+
 ## Secondary press (decided 2026-08-17)
 
 - The boundary for secondary press is the same as for every other source:
