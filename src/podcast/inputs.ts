@@ -243,15 +243,24 @@ export function standingProgramTitles(
 }
 
 /**
- * One listing per title per day. Two calendars carrying the same meeting is
- * routine — W38 had "City Council - Regular Meeting" twice — and a script that
- * reads both sounds broken. Which of two listings survives is arbitrary — they
- * name the same event — so dedupeByKey's last-wins is as good as first-wins.
+ * One listing per title per day and start time. Two calendars carrying the
+ * same meeting is routine — W38 had "City Council - Regular Meeting" twice —
+ * and a script that reads both sounds broken. Same-title sessions at different
+ * times (a 10 AM and a 2 PM craft session) are distinct and both kept; a
+ * listing with no clock time is dropped when a timed listing of that title
+ * exists that day. Which of two listings of one session survives is
+ * arbitrary, so dedupeByKey's last-wins is fine.
  */
-export function dedupeEvents<T extends { title: string; date: string }>(
-	events: T[],
-): T[] {
-	return dedupeByKey(events, (e) => `${e.date}|${normalizeTitle(e.title)}`);
+export function dedupeEvents<
+	T extends { title: string; date: string; time?: string | null },
+>(events: T[]): T[] {
+	const day = (e: T) => `${e.date}|${normalizeTitle(e.title)}`;
+	const minutes = (e: T) => minutesOfDay(e.time ?? null);
+	const timedDays = new Set(events.filter((e) => minutes(e) !== null).map(day));
+	return dedupeByKey(
+		events.filter((e) => minutes(e) !== null || !timedDays.has(day(e))),
+		(e) => `${day(e)}|${minutes(e) ?? ""}`,
+	);
 }
 
 /**

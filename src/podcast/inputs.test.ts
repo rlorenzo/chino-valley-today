@@ -796,6 +796,19 @@ describe("week-ahead curation", () => {
 		);
 	});
 
+	test("dedupeEvents: same-title sessions at different times are both kept", () => {
+		const events = [
+			{ title: "Holiday Crafts", date: "2026-12-12", time: "10:00 AM" },
+			{ title: "Holiday Crafts", date: "2026-12-12", time: "2:00 PM" },
+			{ title: "holiday crafts", date: "2026-12-12", time: "2:00 PM" },
+			{ title: "Holiday Crafts", date: "2026-12-12", time: null },
+		];
+		assert.deepEqual(
+			dedupeEvents(events).map((e) => e.time),
+			["10:00 AM", "2:00 PM"],
+		);
+	});
+
 	test("dedupeEvents: one listing per title per day, later days kept", () => {
 		const events = [
 			{ title: "City Council - Regular Meeting", date: "2026-09-15" },
