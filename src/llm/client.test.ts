@@ -159,6 +159,33 @@ describe("chat retry budget", () => {
 		}
 	});
 
+	test("image input to an anthropic/ model fails before any request", async () => {
+		const { chat } = await import("./client.ts");
+		const { LLM_TASKS } = await import("./config.ts");
+		const previous = LLM_TASKS.vision.model;
+		LLM_TASKS.vision.model = "anthropic/claude-sonnet-5-5";
+		const sent = anthropicBodies.length;
+		try {
+			await assert.rejects(
+				chat("vision", [
+					{
+						role: "user",
+						content: [
+							{
+								type: "image_url",
+								image_url: { url: "data:image/png;base64," },
+							},
+						],
+					},
+				]),
+				/image input is not wired/,
+			);
+			assert.equal(anthropicBodies.length, sent);
+		} finally {
+			LLM_TASKS.vision.model = previous;
+		}
+	});
+
 	test("an unparseable CVT_LLM_BUDGET_MS falls back instead of disabling the budget", async () => {
 		const { budgetFromEnv } = await import("./client.ts");
 		const previous = process.env.CVT_LLM_BUDGET_MS;
