@@ -11,6 +11,7 @@ import { parsePostFile } from "../admin/render.ts";
 import type { Db } from "../db/index.ts";
 import {
 	CALENDAR_SOURCES,
+	heldForReview,
 	laTimeOf,
 	railEntries,
 	selectUpcomingEvents,
@@ -372,10 +373,11 @@ export function podcastInputs(
 	// the SUNDAY before the episode because selectUpcomingEvents is exclusive of
 	// its anchor day, so a 7-day horizon from Sunday is Monday..Sunday — the
 	// week the episode previews.
+	// Unapproved rows must not count toward a standing program either.
 	const calendar = queryItems(db, {
 		sourceKeys: CALENDAR_SOURCES,
 		itemTypes: ["event"],
-	});
+	}).filter((row) => !heldForReview(row));
 	const standing = standingProgramTitles(calendar, mondayDate);
 	const events = stillAhead(
 		dedupeEvents(

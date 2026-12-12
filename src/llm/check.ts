@@ -1,14 +1,23 @@
 // npm run llm:check — verify configured model names against the DigitalOcean
 // Inference catalog. anthropic/<model> tasks go to the Claude API and are
 // skipped here; the DO key is only required while a DO task remains.
+// vision is used only by the museum newsletter scraper, so it is skipped
+// when the mailbox is not configured.
+import { mailboxCredentials } from "../scrapers/mailbox.ts";
 import { apiKeyFor, LLM_TASKS } from "./config.ts";
 
+const skip = (task: string, model: string) =>
+	model.startsWith("anthropic/")
+		? "Claude API, not checked"
+		: task === "vision" && !mailboxCredentials()
+			? "no mailbox configured, not used"
+			: null;
 const doTasks = Object.entries(LLM_TASKS).filter(
-	([, cfg]) => !cfg.model.startsWith("anthropic/"),
+	([task, cfg]) => !skip(task, cfg.model),
 );
 for (const [task, cfg] of Object.entries(LLM_TASKS)) {
-	if (cfg.model.startsWith("anthropic/"))
-		console.log(`SKIP ${task}: ${cfg.model}  (Claude API, not checked)`);
+	const why = skip(task, cfg.model);
+	if (why) console.log(`SKIP ${task}: ${cfg.model}  (${why})`);
 }
 if (doTasks.length === 0) process.exit(0);
 
