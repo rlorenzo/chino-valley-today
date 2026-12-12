@@ -45,19 +45,10 @@
 // Without user+password the scraper notes the gap and returns cleanly, so
 // `npm run poc` stays green on machines without mailbox credentials.
 
-import { join } from "node:path";
-import { ImapFlow } from "imapflow";
 import { type ParsedMail, simpleParser } from "mailparser";
-import { ROOT, saveRaw } from "../store.ts";
+import { saveRaw } from "../store.ts";
+import { mailboxCredentials, withAllMail } from "./mailbox.ts";
 import type { ScraperContext, ScraperDef } from "./types.ts";
-
-// Same .env loading as src/llm/config.ts — the scraper runners don't load it,
-// and mailbox credentials live there alongside the LLM key.
-try {
-	process.loadEnvFile(join(ROOT, ".env"));
-} catch {
-	// no .env — the credential guard in run() reports the gap
-}
 
 // The Chino Hills station channel — the reason this source exists, but NOT the
 // only channel that reaches the mailbox. A Nixle subscription covers every
@@ -266,9 +257,8 @@ function headerAddresses(mail: ParsedMail): string {
 }
 
 async function run(ctx: ScraperContext): Promise<void> {
-	const user = process.env.NIXLE_IMAP_USER;
-	const pass = process.env.NIXLE_IMAP_PASSWORD;
-	if (!user || !pass) {
+	const creds = mailboxCredentials();
+	if (!creds) {
 		ctx.note(
 			"SKIPPED — no mailbox credentials. Set NIXLE_IMAP_USER and NIXLE_IMAP_PASSWORD in .env " +
 				"(Gmail app password) to ingest the subscribed Nixle alerts. Not a failure: the " +
@@ -276,8 +266,6 @@ async function run(ctx: ScraperContext): Promise<void> {
 		);
 		return;
 	}
-	const host = process.env.NIXLE_IMAP_HOST ?? "imap.gmail.com";
-	const port = parseInt(process.env.NIXLE_IMAP_PORT ?? "993", 10);
 	// No default. The subscribed mailbox is per-deployment configuration, and
 	// this repository is public, so the address lives in .env rather than in
 	// tracked source. Unset simply means "match on the sender alone", which is
@@ -286,117 +274,101 @@ async function run(ctx: ScraperContext): Promise<void> {
 	const sinceDays = parseInt(process.env.NIXLE_MAIL_SINCE_DAYS ?? "90", 10);
 	const since = new Date(Date.now() - sinceDays * 86_400_000);
 
-	const client = new ImapFlow({
-		host,
-		port,
-		secure: true,
-		auth: { user, pass },
-		logger: false,
-	});
-	await client.connect();
-	try {
-		const allMail = (await client.list()).find((m) => m.specialUse === "\\All");
-		const lock = await client.getMailboxLock(allMail?.path ?? "INBOX");
-		try {
-			const searchResult = await client.search({ since }, { uid: true });
-			const uids = searchResult === false ? [] : searchResult;
-			let matched = 0;
-			let ingested = 0;
-			let skippedNoPermalink = 0;
-			let chinoRelevant = 0;
-			const channelCounts = new Map<string, number>();
-			for (const uid of uids) {
-				const msg = await client.fetchOne(
-					String(uid),
-					{ source: true },
-					{ uid: true },
-				);
-				// NOT `!msg?.source`: msg is `false | FetchMessageObject`, and optional
-				// chaining short-circuits only on null/undefined, so it neither narrows
-				// `false` out nor type-checks. Biome's autofix here breaks tsc.
-				// biome-ignore lint/complexity/useOptionalChain: union member is `false`, not null/undefined
-				if (!msg || !msg.source) continue;
-				const mail = await simpleParser(msg.source);
-				const fromText = (mail.from?.text ?? "").toLowerCase();
-				const isForUs = isNixleMessage(headerAddresses(mail), fromText, alias);
-				if (!isForUs) continue;
-				matched++;
-
-				const draft = messageToItemDraft(parsedToFields(mail));
-				if (!draft) {
-					skippedNoPermalink++;
-					continue;
-				}
-				if (draft.meta.chinoRelevant) chinoRelevant++;
-				const slug = (draft.meta.channelSlug as string | null) ?? "(unknown)";
-				channelCounts.set(slug, (channelCounts.get(slug) ?? 0) + 1);
-
-				// Document = the raw RFC822 message, content-addressed like every
-				// other raw artifact; documents.url = the public permalink (where a
-				// reader can see this content), which differs from where WE got it —
-				// exactly the documents.url vs items.source_url split in PLAN.md.
-				const { hash, rawPath } = saveRaw(msg.source, "eml");
-				ctx.counts.documentsFetched++;
-				const doc = ctx.db.insertDocument({
-					source_id: ctx.sourceId,
-					url: draft.source_url,
-					doc_type: "news_release",
-					title: draft.title,
-					content_hash: hash,
-					raw_path: rawPath,
-				});
-				if (doc.isNew) ctx.counts.documentsNew++;
-
-				const r = ctx.insertItem({
-					document_id: doc.id,
-					source_url: draft.source_url,
-					item_type: "news_release",
-					external_id: draft.external_id,
-					title: draft.title,
-					body: draft.body,
-					occurred_at: draft.occurred_at,
-					meta: draft.meta,
-				});
-				if (r.isNew) ingested++;
-				await client.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
-			}
-			// Say which mode the filter actually ran in. An empty alias is
-			// normal (the address is deployment config, not a tracked default),
-			// but a run note reading `alias filter ""` invites the reader to
-			// think the filter broke.
-			const aliasNote =
-				alias === ""
-					? "no NIXLE_MAIL_ALIAS set, matching on sender only"
-					: `alias filter "${alias}"`;
-			const channelSummary =
-				[...channelCounts]
-					.sort((a, b) => b[1] - a[1])
-					.map(([slug, n]) => `${slug}=${n}`)
-					.join(", ") || "none";
-			ctx.note(
-				`Mailbox ${user} (${aliasNote}, since ${since.toISOString().slice(0, 10)}): ` +
-					`${uids.length} message(s) in window, ${matched} matched Nixle filter, ` +
-					`${ingested} new item(s) ingested, ${skippedNoPermalink} matched message(s) skipped for ` +
-					`carrying no Nixle permalink (confirmations/service mail — never ingested, provenance rule). ` +
-					`Channels seen: ${channelSummary}. ${chinoRelevant} of ${matched - skippedNoPermalink} ` +
-					`alert(s) mention Chino/Chino Hills (county-wide channels reach this mailbox too — ` +
-					`relevance is flagged in meta, not filtered at ingest).`,
+	await withAllMail(creds, async (client) => {
+		const searchResult = await client.search({ since }, { uid: true });
+		const uids = searchResult === false ? [] : searchResult;
+		let matched = 0;
+		let ingested = 0;
+		let skippedNoPermalink = 0;
+		let chinoRelevant = 0;
+		const channelCounts = new Map<string, number>();
+		for (const uid of uids) {
+			const msg = await client.fetchOne(
+				String(uid),
+				{ source: true },
+				{ uid: true },
 			);
-			if (matched === 0) {
-				ctx.note(
-					"No Nixle messages matched — this means NO MAIL REACHED THE FILTER, not that mail " +
-						"arrived and was discarded: mail that arrived without a Nixle permalink is counted " +
-						"separately above. The Chino Hills station posts in bursts " +
-						"with month-long gaps (see reports/notes/sbsheriff-news.md), so silence here is " +
-						"unremarkable; sustained silence is worth checking against the subscription list.",
-				);
+			// NOT `!msg?.source`: msg is `false | FetchMessageObject`, and optional
+			// chaining short-circuits only on null/undefined, so it neither narrows
+			// `false` out nor type-checks. Biome's autofix here breaks tsc.
+			// biome-ignore lint/complexity/useOptionalChain: union member is `false`, not null/undefined
+			if (!msg || !msg.source) continue;
+			const mail = await simpleParser(msg.source);
+			const fromText = (mail.from?.text ?? "").toLowerCase();
+			const isForUs = isNixleMessage(headerAddresses(mail), fromText, alias);
+			if (!isForUs) continue;
+			matched++;
+
+			const draft = messageToItemDraft(parsedToFields(mail));
+			if (!draft) {
+				skippedNoPermalink++;
+				continue;
 			}
-		} finally {
-			lock.release();
+			if (draft.meta.chinoRelevant) chinoRelevant++;
+			const slug = (draft.meta.channelSlug as string | null) ?? "(unknown)";
+			channelCounts.set(slug, (channelCounts.get(slug) ?? 0) + 1);
+
+			// Document = the raw RFC822 message, content-addressed like every
+			// other raw artifact; documents.url = the public permalink (where a
+			// reader can see this content), which differs from where WE got it —
+			// exactly the documents.url vs items.source_url split in PLAN.md.
+			const { hash, rawPath } = saveRaw(msg.source, "eml");
+			ctx.counts.documentsFetched++;
+			const doc = ctx.db.insertDocument({
+				source_id: ctx.sourceId,
+				url: draft.source_url,
+				doc_type: "news_release",
+				title: draft.title,
+				content_hash: hash,
+				raw_path: rawPath,
+			});
+			if (doc.isNew) ctx.counts.documentsNew++;
+
+			const r = ctx.insertItem({
+				document_id: doc.id,
+				source_url: draft.source_url,
+				item_type: "news_release",
+				external_id: draft.external_id,
+				title: draft.title,
+				body: draft.body,
+				occurred_at: draft.occurred_at,
+				meta: draft.meta,
+			});
+			if (r.isNew) ingested++;
+			await client.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
 		}
-	} finally {
-		await client.logout().catch(() => client.close());
-	}
+		// Say which mode the filter actually ran in. An empty alias is
+		// normal (the address is deployment config, not a tracked default),
+		// but a run note reading `alias filter ""` invites the reader to
+		// think the filter broke.
+		const aliasNote =
+			alias === ""
+				? "no NIXLE_MAIL_ALIAS set, matching on sender only"
+				: `alias filter "${alias}"`;
+		const channelSummary =
+			[...channelCounts]
+				.sort((a, b) => b[1] - a[1])
+				.map(([slug, n]) => `${slug}=${n}`)
+				.join(", ") || "none";
+		ctx.note(
+			`Mailbox ${creds.user} (${aliasNote}, since ${since.toISOString().slice(0, 10)}): ` +
+				`${uids.length} message(s) in window, ${matched} matched Nixle filter, ` +
+				`${ingested} new item(s) ingested, ${skippedNoPermalink} matched message(s) skipped for ` +
+				`carrying no Nixle permalink (confirmations/service mail — never ingested, provenance rule). ` +
+				`Channels seen: ${channelSummary}. ${chinoRelevant} of ${matched - skippedNoPermalink} ` +
+				`alert(s) mention Chino/Chino Hills (county-wide channels reach this mailbox too — ` +
+				`relevance is flagged in meta, not filtered at ingest).`,
+		);
+		if (matched === 0) {
+			ctx.note(
+				"No Nixle messages matched — this means NO MAIL REACHED THE FILTER, not that mail " +
+					"arrived and was discarded: mail that arrived without a Nixle permalink is counted " +
+					"separately above. The Chino Hills station posts in bursts " +
+					"with month-long gaps (see reports/notes/sbsheriff-news.md), so silence here is " +
+					"unremarkable; sustained silence is worth checking against the subscription list.",
+			);
+		}
+	});
 }
 
 const scraper: ScraperDef = {

@@ -9,9 +9,14 @@ import { apiKeyFor, LLM_TASKS, type LlmTask } from "./config.ts";
 // kills the judge call. One shared agent with generous limits.
 const llmAgent = new Agent({ headersTimeout: 900_000, bodyTimeout: 900_000 });
 
+// OpenAI-style multimodal parts; images go as data: URLs.
+export type ChatContentPart =
+	| { type: "text"; text: string }
+	| { type: "image_url"; image_url: { url: string } };
+
 export interface ChatMessage {
 	role: "system" | "user" | "assistant";
-	content: string;
+	content: string | ChatContentPart[];
 }
 
 export interface ChatResult {
@@ -217,6 +222,15 @@ export async function chat(
 const ANTHROPIC_PREFIX = "anthropic/";
 let anthropic: Anthropic | undefined;
 
+// ponytail: image parts are DO-only; convert them to Anthropic image blocks if
+// a vision task is ever pointed at Claude.
+function textOf(task: LlmTask, m: ChatMessage): string {
+	if (typeof m.content === "string") return m.content;
+	throw new Error(
+		`LLM ${task}: image input is not wired for anthropic/ models`,
+	);
+}
+
 // Claude through the official SDK (reads ANTHROPIC_API_KEY). Differences from
 // the DO path, all deliberate: no temperature (current Claude models reject
 // it with HTTP 400), reasoningEffort maps to output_config.effort, and there is
@@ -235,7 +249,7 @@ async function chatAnthropic(
 	);
 	const system = messages
 		.filter((m) => m.role === "system")
-		.map((m) => m.content)
+		.map((m) => textOf(task, m))
 		.join("\n\n");
 	// ponytail: three tries on an empty answer, mirroring the DO path's
 	// empty-completion retry without its backoff; the signal still caps it.
@@ -249,7 +263,7 @@ async function chatAnthropic(
 					.filter((m) => m.role !== "system")
 					.map((m) => ({
 						role: m.role as "user" | "assistant",
-						content: m.content,
+						content: textOf(task, m),
 					})),
 				...(opts.reasoningEffort && {
 					output_config: { effort: opts.reasoningEffort },

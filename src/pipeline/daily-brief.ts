@@ -98,6 +98,7 @@ export const CALENDAR_SOURCES = [
 	"planesoffame-events",
 	"cvusd-calendar",
 	"chinotheatre-events",
+	"cym-newsletter-mail",
 ];
 // What each calendar speaks for, in the reader's words — the agency behind the
 // scrape key, never the key itself (same idiom as FIRE_LABEL). Used only by the
@@ -112,6 +113,7 @@ const CALENDAR_OWNER: Record<string, string> = {
 	"yanksair-events": "Yanks Air Museum",
 	"planesoffame-events": "Planes of Fame Air Museum",
 	"chinotheatre-events": "Chino Community Theatre",
+	"cym-newsletter-mail": "Chino Youth Museum",
 };
 // usgs-quakes belongs here despite the name: an earthquake is a safety item,
 // its only item_type is 'alert', and Fire & safety already renders exactly what
@@ -310,6 +312,7 @@ export const OPTIONAL_PREREQUISITE_SOURCES = [
 	"planesoffame-events",
 	"cvusd-calendar",
 	"chinotheatre-events",
+	"cym-newsletter-mail",
 	"abc-licenses",
 ] as const;
 
@@ -341,6 +344,7 @@ export const PREREQUISITE_SECTIONS: Record<string, readonly BriefSection[]> = {
 	"planesoffame-events": ["today"],
 	"cvusd-calendar": ["today"],
 	"chinotheatre-events": ["today"],
+	"cym-newsletter-mail": ["today"],
 	"abc-licenses": ["record"],
 };
 
@@ -363,6 +367,7 @@ export const PREREQUISITE_LABEL: Record<string, string> = {
 	"planesoffame-events": "Planes of Fame Air Museum events",
 	"cvusd-calendar": "CVUSD district and school calendars",
 	"chinotheatre-events": "Chino Community Theatre season",
+	"cym-newsletter-mail": "Chino Youth Museum newsletter",
 	"abc-licenses": "ABC license filings",
 };
 
@@ -678,8 +683,16 @@ function isRenderableEvent(row: ItemRow): boolean {
 	// programming, and an airshow in Santa Maria is not something a Chino Valley
 	// reader can go to today. The row is still stored, so the archive stays
 	// complete; it just does not reach Today.
-	if (parseMeta(row.meta).offsite === true) return false;
-	return true;
+	const meta = parseMeta(row.meta);
+	if (meta.offsite === true) return false;
+	return !heldForReview(row);
+}
+
+// Events an LLM read off an image (cym-newsletter-mail) wait for a human:
+// calendar items are zero-LLM unless someone has checked them.
+export function heldForReview(row: Pick<ItemRow, "meta">): boolean {
+	const review = parseMeta(row.meta).review;
+	return review !== undefined && review !== "approved";
 }
 
 // The name to put on a closure this row posted. A CVUSD feed labels itself

@@ -14,6 +14,7 @@ export const SCRAPERS: Record<string, string> = {
 	"abc-licenses": "./scrapers/abc-licenses.ts",
 	"sbsheriff-news": "./scrapers/sbsheriff-news.ts",
 	"sbsheriff-nixle-mail": "./scrapers/sbsheriff-nixle-mail.ts",
+	"cym-newsletter-mail": "./scrapers/cym-newsletter-mail.ts",
 	// Phase 4 Task 4.1 (daily-brief redirection, 2026-08-17)
 	"nws-forecast": "./scrapers/nws-forecast.ts",
 	"sbcfire-news": "./scrapers/sbcfire-news.ts",
