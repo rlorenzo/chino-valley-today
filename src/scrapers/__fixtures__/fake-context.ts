@@ -90,6 +90,7 @@ export function fakeScraperContext(
 		// currently needs from a test.
 		db: {
 			raw: { prepare: () => ({ get: () => undefined }) },
+			atomically: <T>(fn: () => T) => fn(),
 		} as unknown as ScraperContext["db"],
 		counts: {
 			documentsFetched: 0,

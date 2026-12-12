@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
+import { buildContext } from "../context.ts";
+import { openDb } from "../db/index.ts";
 import { fakeScraperContext } from "./__fixtures__/fake-context.ts";
 import scraper, {
 	CALENDAR_URL,
@@ -60,19 +62,25 @@ function drop(files: Record<string, string>): string {
 	return dir;
 }
 
-async function runOn(dir: string) {
-	const fake = fakeScraperContext({});
+async function withDropDir<T>(dir: string, fn: () => Promise<T>): Promise<T> {
 	const prev = process.env.CVT_CHINO_DROP_DIR;
 	process.env.CVT_CHINO_DROP_DIR = dir;
 	try {
-		await scraper.run(fake.ctx);
-		return { fake, threw: null as Error | null };
-	} catch (err) {
-		return { fake, threw: err as Error };
+		return await fn();
 	} finally {
 		if (prev === undefined) delete process.env.CVT_CHINO_DROP_DIR;
 		else process.env.CVT_CHINO_DROP_DIR = prev;
 	}
+}
+
+async function runOn(dir: string) {
+	const fake = fakeScraperContext({});
+	return withDropDir(dir, () =>
+		scraper.run(fake.ctx).then(
+			() => ({ fake, threw: null as Error | null }),
+			(err: Error) => ({ fake, threw: err }),
+		),
+	);
 }
 
 describe("parseFilename", () => {
@@ -159,9 +167,52 @@ describe("extractNumberedItems", () => {
 		);
 		assert.match(got[0].body, /3\. Not next\./);
 	});
+	it("keeps parsing past a session change, and stops only at the final adjournment", () => {
+		const items = extractNumberedItems(`CLOSED SESSION
+1. CONFERENCE WITH LEGAL COUNSEL-EXISTING
+LITIGATION
+Pursuant to paragraph (1) of subdivision (d) of Section 54956.9
+ADJOURN TO OPEN SESSION
+CONSENT CALENDAR
+1. Warrants. Approve expenses.
+ADJOURN
+1. Not an item.`);
+		assert.deepEqual(
+			items.map((i) => [i.section, i.title]),
+			[
+				["CLOSED SESSION", "CONFERENCE WITH LEGAL COUNSEL-EXISTING LITIGATION"],
+				["CONSENT CALENDAR", "Warrants"],
+			],
+		);
+	});
 });
 
 describe("run", () => {
+	it("rolls back a file cut off mid-ingest, so the next run reads it whole", async () => {
+		const db = openDb(":memory:");
+		const { ctx } = buildContext(db, scraper);
+		const insert = ctx.insertItem;
+		let calls = 0;
+		ctx.insertItem = (item) => {
+			if (++calls === 2) throw new Error("killed mid-file");
+			return insert(item);
+		};
+		const dir = drop({ "chino-city-council-2026-12-01-agenda.txt": AGENDA });
+		const count = (table: string) =>
+			(
+				db.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as {
+					n: number;
+				}
+			).n;
+		await withDropDir(dir, async () => {
+			await assert.rejects(scraper.run(ctx), /killed mid-file/);
+			assert.equal(count("documents"), 0);
+			ctx.insertItem = insert;
+			await scraper.run(ctx);
+			assert.equal(count("items"), 4);
+		});
+	});
+
 	it("ingests agendas as agenda items and minutes as minutes items, linked to the calendar", async () => {
 		const { fake, threw } = await runOn(
 			drop({

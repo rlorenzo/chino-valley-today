@@ -5,6 +5,7 @@
 // template that only quotes and links cannot hallucinate.
 import type { Db } from "../db/index.ts";
 import type { NewPost } from "../pipeline/posts.ts";
+import { bodiesMatch } from "../utils/meeting-body.ts";
 import { type ItemRow, parseMeta, queryItems } from "./queries.ts";
 import {
 	cleanTitle,
@@ -20,24 +21,6 @@ import {
 interface GenResult {
 	posts: NewPost[];
 	notes: string[];
-}
-
-function normalizeForMatch(s: string): string {
-	return s
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, " ")
-		.trim();
-}
-
-// Deliberately permissive (substring containment either direction): the two
-// sides come from different scrapers with different naming conventions
-// ("City Council" vs "City Council Regular"), and a false negative here just
-// means the preview falls back to a meeting-page link, never a wrong claim.
-function bodiesMatch(a: string, b: string): boolean {
-	const na = normalizeForMatch(a);
-	const nb = normalizeForMatch(b);
-	if (!na || !nb) return false;
-	return na === nb || na.includes(nb) || nb.includes(na);
 }
 
 function agendaBodyName(

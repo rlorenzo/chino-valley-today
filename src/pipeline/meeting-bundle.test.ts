@@ -109,3 +109,27 @@ test("hand-saved Chino agendas and minutes join the Chino recap bundle", () => {
 		["Warrants (API)"],
 	);
 });
+
+test("one body's hand-saved minutes never join another body's same-day agenda", () => {
+	const CAL = "https://chino.legistar.com/Calendar.aspx";
+	const db = openDb(":memory:");
+	db.raw.exec(`
+		INSERT OR IGNORE INTO sources (key, name, base_url, method) VALUES
+		  ('chino-legistar-drop', 'Chino drop', 'https://chino.legistar.com', 'pdf'),
+		  ('chino-legistar', 'Chino Legistar', 'https://webapi.legistar.com', 'api');
+		INSERT INTO documents (id, source_id, url, doc_type, meeting_date, fetched_at, content_hash, raw_path)
+		  SELECT 1, id, '${CAL}', 'minutes', '2026-12-01', '2026-12-11', 'm', 'y'
+		  FROM sources WHERE key = 'chino-legistar-drop';
+		INSERT INTO documents (id, source_id, url, doc_type, meeting_date, fetched_at, content_hash, raw_path)
+		  SELECT 2, id, '${CAL}', 'agenda', '2026-12-01', '2026-12-11', 'a', 'z'
+		  FROM sources WHERE key = 'chino-legistar';
+		INSERT INTO items (document_id, source_url, item_type, external_id, title, body, meta, occurred_at) VALUES
+		  (1, '${CAL}', 'minutes_item', 'pc-1', 'Variance', 'Approved 4-1.',
+		    '{"eventBodyName":"Planning Commission"}', '2026-12-01'),
+		  (2, '${CAL}', 'agenda_item', 'api-1', 'Warrants', 'Approve.',
+		    '{"eventBodyName":"City Council"}', '2026-12-01');
+	`);
+	const bundle = assembleBundle(db, "chino-legistar", "2026-12-01");
+	assert.equal(bundle?.bodyName, "Chino City Council");
+	assert.equal(bundle?.minutesItems.length, 0);
+});

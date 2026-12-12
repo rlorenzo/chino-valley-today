@@ -468,15 +468,6 @@ const scraper: ScraperDef = {
 			}
 
 			const title = `${parsed.bodyName} — minutes, ${parsed.date}`;
-			const { documentId } = ctx.ingestLocal(bytes, {
-				url: parsed.minutesUrl,
-				docType: "minutes",
-				ext: parsed.ext,
-				title,
-				meetingDate: parsed.date,
-			});
-			ingested++;
-
 			const items = extractMinutesItems(text);
 			if (items.length === 0) {
 				ctx.note(
@@ -484,28 +475,40 @@ const scraper: ScraperDef = {
 						"parsed from it — the document is stored and linked, with no item breakdown.",
 				);
 			}
-			for (const item of items) {
-				const r = ctx.insertItem({
-					document_id: documentId,
-					source_url: parsed.minutesUrl,
-					item_type: "agenda_item",
-					external_id: `${parsed.bodySlug}-${parsed.date}-${item.num}`,
-					title: item.title || `Item ${item.num}`,
-					body: item.body,
-					occurred_at: parsed.date,
-					meta: {
-						body: parsed.bodyName,
-						bodySlug: parsed.bodySlug,
-						itemNumber: item.num,
-						videoOffset: item.videoOffset,
-						// Distinguishes an outcome recorded in minutes from the same
-						// item as it appeared on the agenda beforehand.
-						record: "minutes",
-						sourceFile: filename,
-					},
+			// The document and its items commit together: the hash skip above must
+			// only ever match a fully ingested file.
+			ctx.db.atomically(() => {
+				const { documentId } = ctx.ingestLocal(bytes, {
+					url: parsed.minutesUrl,
+					docType: "minutes",
+					ext: parsed.ext,
+					title,
+					meetingDate: parsed.date,
 				});
-				if (r.isNew) itemsInserted++;
-			}
+				for (const item of items) {
+					const r = ctx.insertItem({
+						document_id: documentId,
+						source_url: parsed.minutesUrl,
+						item_type: "agenda_item",
+						external_id: `${parsed.bodySlug}-${parsed.date}-${item.num}`,
+						title: item.title || `Item ${item.num}`,
+						body: item.body,
+						occurred_at: parsed.date,
+						meta: {
+							body: parsed.bodyName,
+							bodySlug: parsed.bodySlug,
+							itemNumber: item.num,
+							videoOffset: item.videoOffset,
+							// Distinguishes an outcome recorded in minutes from the same
+							// item as it appeared on the agenda beforehand.
+							record: "minutes",
+							sourceFile: filename,
+						},
+					});
+					if (r.isNew) itemsInserted++;
+				}
+			});
+			ingested++;
 		}
 
 		ctx.note(

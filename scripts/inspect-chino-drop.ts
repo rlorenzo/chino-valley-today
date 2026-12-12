@@ -11,10 +11,14 @@ import {
 	mastheadDate,
 } from "../src/scrapers/chino-legistar-drop.ts";
 import { readMinutesText } from "../src/scrapers/chinohills-minutes.ts";
+import { errorMessage } from "../src/utils/errors.ts";
 
 for (const file of process.argv.slice(2)) {
 	const ext = file.toLowerCase().endsWith(".txt") ? "txt" : "pdf";
-	const read = await readMinutesText(readFileSync(file), ext);
+	// One unreadable file must not stop the rest: it gets its own error line.
+	const read = await Promise.resolve()
+		.then(() => readMinutesText(readFileSync(file), ext))
+		.catch((err: unknown) => `could not read: ${errorMessage(err)}`);
 	if (typeof read === "string") {
 		console.log(JSON.stringify({ file: basename(file), error: read }));
 		continue;

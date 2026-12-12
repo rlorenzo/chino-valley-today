@@ -4,6 +4,7 @@
 // generator may draw from, and its URL set is the only citable set.
 import type { Db } from "../db/index.ts";
 import { isoWeekOf } from "../tiera/util.ts";
+import { bodiesMatch } from "../utils/meeting-body.ts";
 import { archiveUrl, licenseRowAnchor } from "./site-url.ts";
 
 // What the meeting functions below actually touch. Narrower than Db so the
@@ -86,7 +87,18 @@ function redactCaseCaptions(text: string): string {
 // date supplies all of them, so a fallback source never doubles the primary.
 type Slot = { keys: string[]; type: string } | null;
 
-function itemsFor(db: ReadDb, slot: Slot, isoDate: string): BundleItem[] {
+const bodyOf = (it: BundleItem): string | undefined => {
+	const b = it.meta.eventBodyName ?? it.meta.body;
+	return typeof b === "string" && b.trim() ? b.trim() : undefined;
+};
+// With `body`, rows naming a different body are dropped before precedence
+// applies; rows naming no body (votes, transcripts) always stay.
+function itemsFor(
+	db: ReadDb,
+	slot: Slot,
+	isoDate: string,
+	body?: string,
+): BundleItem[] {
 	if (!slot) return [];
 	const stmt = db.raw.prepare(
 		`SELECT i.item_type, i.title, i.body, i.source_url, i.meta, i.occurred_at,
@@ -96,8 +108,13 @@ function itemsFor(db: ReadDb, slot: Slot, isoDate: string): BundleItem[] {
        ORDER BY i.id`,
 	);
 	for (const key of slot.keys) {
-		const rows = stmt.all(key, slot.type, isoDate) as unknown as RawItemRow[];
-		if (rows.length > 0) return rows.map(toBundleItem);
+		const rows = (stmt.all(key, slot.type, isoDate) as unknown as RawItemRow[])
+			.map(toBundleItem)
+			.filter((it) => {
+				const b = bodyOf(it);
+				return !body || !b || bodiesMatch(b, body);
+			});
+		if (rows.length > 0) return rows;
 	}
 	return [];
 }
@@ -219,10 +236,19 @@ export function assembleBundle(
 ): MeetingBundle | null {
 	const shape = TARGET_SHAPES.find((s) => s.sourceKey === sourceKey);
 	if (!shape) return null;
-	const agendaItems = itemsFor(db, shape.agenda, isoDate);
-	const votes = itemsFor(db, shape.votes, isoDate);
-	const minutesItems = itemsFor(db, shape.minutes, isoDate);
-	const transcriptSegments = itemsFor(db, shape.transcript, isoDate);
+	// One meeting per bundle. When two bodies met that day, the first agenda
+	// (else minutes) item picks the body and every slot keeps only its rows, so
+	// one body's minutes never pass as another's.
+	// ponytail: the other body that day gets no recap; make targets per
+	// (date, body) if same-day meetings become common.
+	const first =
+		itemsFor(db, shape.agenda, isoDate)[0] ??
+		itemsFor(db, shape.minutes, isoDate)[0];
+	const body = first && bodyOf(first);
+	const agendaItems = itemsFor(db, shape.agenda, isoDate, body);
+	const votes = itemsFor(db, shape.votes, isoDate, body);
+	const minutesItems = itemsFor(db, shape.minutes, isoDate, body);
+	const transcriptSegments = itemsFor(db, shape.transcript, isoDate, body);
 	if (
 		agendaItems.length === 0 &&
 		minutesItems.length === 0 &&
@@ -234,15 +260,12 @@ export function assembleBundle(
 	// on the same platform (Legistar hosts Planning Commission too), so prefer
 	// the body name the agenda items themselves carry.
 	let bodyName = shape.bodyName;
-	const bodySource = agendaItems[0] ?? minutesItems[0];
-	const metaBody = bodySource?.meta.eventBodyName ?? bodySource?.meta.body;
-	if (typeof metaBody === "string" && metaBody.trim()) {
-		const name = metaBody.trim();
+	if (body) {
 		bodyName =
 			shape.cityPrefix &&
-			!name.toLowerCase().includes(shape.cityPrefix.toLowerCase())
-				? `${shape.cityPrefix} ${name}`
-				: name;
+			!body.toLowerCase().includes(shape.cityPrefix.toLowerCase())
+				? `${shape.cityPrefix} ${body}`
+				: body;
 	}
 
 	const allowedUrls = [

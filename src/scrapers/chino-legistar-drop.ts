@@ -136,7 +136,7 @@ export function itemTitle(text: string): string {
 // runs on across sections but restarts at 1 after the closed session. Only the
 // next number in sequence, or a 1 straight after a heading, starts an item, so
 // a wrapped line that happens to begin "2." cannot. An item runs
-// until the next item or the next section heading. Parsing stops at the
+// until the next item or the next section heading. Parsing stops at the final
 // adjournment: after it come the clerk's posting declaration and signature.
 // Validated against the City Council agenda of 2026-12-01 (15 items) and the
 // Planning Commission agenda of 2026-11-18 (2 items).
@@ -158,7 +158,7 @@ export function extractNumberedItems(raw: string): NumberedItem[] {
 	let section: string | null = null;
 	let current: (typeof items)[number] | null = null;
 	let last = 0;
-	for (const l of lines) {
+	for (const [i, l] of lines.entries()) {
 		const m = l.match(ITEM_START);
 		const n = Number(m?.[1]);
 		if (m && (n === last + 1 || (n === 1 && current === null))) {
@@ -168,7 +168,26 @@ export function extractNumberedItems(raw: string): NumberedItem[] {
 			continue;
 		}
 		if (isCaps(l)) {
-			if (items.length > 0 && /^ADJOURN/.test(l)) break;
+			// "ADJOURN TO CLOSED SESSION" only changes session; items follow it.
+			if (
+				items.length > 0 &&
+				/^ADJOURN/.test(l) &&
+				!/\bTO (OPEN|CLOSED) SESSION/.test(l)
+			)
+				break;
+			// An all-caps title that wraps ("CONFERENCE WITH LEGAL COUNSEL-EXISTING"
+			// / "LITIGATION") continues its item. A heading is followed by an item
+			// or another heading; a wrapped title by its item's prose.
+			const next = lines[i + 1];
+			if (
+				next &&
+				current?.text.every(isCaps) &&
+				!ITEM_START.test(next) &&
+				!isCaps(next)
+			) {
+				current.text.push(l);
+				continue;
+			}
 			section = l;
 			current = null;
 			continue;
@@ -240,40 +259,44 @@ const scraper: ScraperDef = {
 				continue;
 			}
 
-			const { documentId } = ctx.ingestLocal(bytes, {
-				url: CALENDAR_URL,
-				docType: parsed.kind,
-				ext: parsed.ext,
-				title: `${parsed.bodyName} ${parsed.kind}, ${parsed.date}`,
-				meetingDate: parsed.date,
-			});
-			ingested++;
-
 			const items = extractNumberedItems(read.text);
 			if (items.length === 0) {
 				ctx.note(
 					`${filename}: archived (${read.numPages} pages) but no numbered items were parsed from it.`,
 				);
 			}
-			for (const item of items) {
-				const r = ctx.insertItem({
-					document_id: documentId,
-					source_url: CALENDAR_URL,
-					item_type: parsed.kind === "agenda" ? "agenda_item" : "minutes_item",
-					external_id: `${parsed.bodySlug}-${parsed.date}-${parsed.kind}-${item.num}`,
-					title: item.title || `Item ${item.num}`,
-					body: item.body,
-					occurred_at: parsed.date,
-					meta: {
-						eventBodyName: parsed.bodyName,
-						agendaNumber: String(item.printed),
-						section: item.section,
-						record: parsed.kind,
-						sourceFile: filename,
-					},
+			// The document and its items commit together: the hash skip above must
+			// only ever match a fully ingested file.
+			ctx.db.atomically(() => {
+				const { documentId } = ctx.ingestLocal(bytes, {
+					url: CALENDAR_URL,
+					docType: parsed.kind,
+					ext: parsed.ext,
+					title: `${parsed.bodyName} ${parsed.kind}, ${parsed.date}`,
+					meetingDate: parsed.date,
 				});
-				if (r.isNew) itemsInserted++;
-			}
+				for (const item of items) {
+					const r = ctx.insertItem({
+						document_id: documentId,
+						source_url: CALENDAR_URL,
+						item_type:
+							parsed.kind === "agenda" ? "agenda_item" : "minutes_item",
+						external_id: `${parsed.bodySlug}-${parsed.date}-${parsed.kind}-${item.num}`,
+						title: item.title || `Item ${item.num}`,
+						body: item.body,
+						occurred_at: parsed.date,
+						meta: {
+							eventBodyName: parsed.bodyName,
+							agendaNumber: String(item.printed),
+							section: item.section,
+							record: parsed.kind,
+							sourceFile: filename,
+						},
+					});
+					if (r.isNew) itemsInserted++;
+				}
+			});
+			ingested++;
 		}
 
 		ctx.note(
