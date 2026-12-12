@@ -71,7 +71,8 @@ if (
 		const bad = rest.filter((a) => !/^[1-9]\d*$/.test(a));
 		if (bad.length || !rest.length) {
 			console.error(
-				"Usage: npm run cym:review approve|reject <item id>... (positive integers)",
+				`${bad.length ? `Not item ids: ${bad.join(" ")}. ` : ""}` +
+					"Usage: npm run cym:review approve|reject <item id>...",
 			);
 			process.exit(1);
 		}
