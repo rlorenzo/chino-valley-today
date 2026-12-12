@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -167,6 +167,24 @@ describe("extractNumberedItems", () => {
 		);
 		assert.match(got[0].body, /3\. Not next\./);
 	});
+	it("keeps a heading with prose a heading after a one-line all-caps item", () => {
+		const items = extractNumberedItems(`CLOSED SESSION
+1. CONFERENCE WITH LEGAL COUNSEL-EXISTING LITIGATION
+CONSENT CALENDAR
+At this time, members of the public may present testimony.
+1. Warrants. Approve expenses.
+2. Minutes. Approve minutes.
+ADJOURN`);
+		assert.deepEqual(
+			items.map((i) => [i.section, i.title]),
+			[
+				["CLOSED SESSION", "CONFERENCE WITH LEGAL COUNSEL-EXISTING LITIGATION"],
+				["CONSENT CALENDAR", "Warrants"],
+				["CONSENT CALENDAR", "Minutes"],
+			],
+		);
+	});
+
 	it("keeps parsing past a session change, and stops only at the final adjournment", () => {
 		const items = extractNumberedItems(`CLOSED SESSION
 1. CONFERENCE WITH LEGAL COUNSEL-EXISTING
@@ -207,6 +225,8 @@ describe("run", () => {
 		await withDropDir(dir, async () => {
 			await assert.rejects(scraper.run(ctx), /killed mid-file/);
 			assert.equal(count("documents"), 0);
+			assert.equal(ctx.counts.documentsNew, 0);
+			assert.equal(ctx.counts.itemsNew, 0);
 			ctx.insertItem = insert;
 			await scraper.run(ctx);
 			assert.equal(count("items"), 4);
@@ -252,6 +272,14 @@ describe("run", () => {
 			/refusing to file it under the wrong meeting/,
 		);
 		assert.equal(fake.ingested.length, 0);
+	});
+
+	it("rejects an unreadable file and still ingests the rest", async () => {
+		const dir = drop({ "chino-city-council-2026-12-01-agenda.txt": AGENDA });
+		mkdirSync(join(dir, "chino-city-council-2026-12-15-agenda.pdf"));
+		const { fake, threw } = await runOn(dir);
+		assert.match(String(threw), /2026-12-15-agenda\.pdf: could not read/);
+		assert.equal(fake.ingested.length, 1);
 	});
 
 	it("treats an empty drop directory as healthy", async () => {

@@ -19,10 +19,10 @@
 // numbered item. Both carry `eventBodyName` in meta, so a recap of a dropped
 // meeting files under the same slug as one built from the API.
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync } from "node:fs";
 import {
 	MONTHS,
+	readDropFile,
 	readMinutesText,
 	resolveDropDir,
 } from "./chinohills-minutes.ts";
@@ -176,17 +176,26 @@ export function extractNumberedItems(raw: string): NumberedItem[] {
 			)
 				break;
 			// An all-caps title that wraps ("CONFERENCE WITH LEGAL COUNSEL-EXISTING"
-			// / "LITIGATION") continues its item. A heading is followed by an item
-			// or another heading; a wrapped title by its item's prose.
-			const next = lines[i + 1];
-			if (
-				next &&
-				current?.text.every(isCaps) &&
-				!ITEM_START.test(next) &&
-				!isCaps(next)
-			) {
-				current.text.push(l);
-				continue;
+			// / "LITIGATION") continues its item when prose follows it and the next
+			// numbered line keeps the count. A heading is followed directly by an
+			// item or heading, or by prose then a count restart ("CONSENT CALENDAR"
+			// / "At this time..." / "1.").
+			// ponytail: a prose-carrying heading whose items keep the count, after a
+			// one-line all-caps item, is still read as a title; list known headings
+			// if a real agenda does that.
+			if (current?.text.every(isCaps)) {
+				const j = lines.findIndex(
+					(x, k) => k > i && (ITEM_START.test(x) || isCaps(x)),
+				);
+				const n = lines[j]?.match(ITEM_START)?.[1];
+				if (
+					i + 1 < lines.length &&
+					j !== i + 1 &&
+					(n === undefined || Number(n) === last + 1)
+				) {
+					current.text.push(l);
+					continue;
+				}
 			}
 			section = l;
 			current = null;
@@ -236,7 +245,11 @@ const scraper: ScraperDef = {
 				rejected.push(`${filename}: ${parsed}`);
 				continue;
 			}
-			const bytes = readFileSync(join(dir, filename));
+			const bytes = readDropFile(dir, filename);
+			if (typeof bytes === "string") {
+				rejected.push(`${filename}: ${bytes}`);
+				continue;
+			}
 			if (seenHash.get(createHash("sha256").update(bytes).digest("hex"))) {
 				skipped++;
 				continue;
@@ -267,7 +280,7 @@ const scraper: ScraperDef = {
 			}
 			// The document and its items commit together: the hash skip above must
 			// only ever match a fully ingested file.
-			ctx.db.atomically(() => {
+			ctx.atomically(() => {
 				const { documentId } = ctx.ingestLocal(bytes, {
 					url: CALENDAR_URL,
 					docType: parsed.kind,

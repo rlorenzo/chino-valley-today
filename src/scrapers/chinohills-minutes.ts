@@ -47,6 +47,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { extractPdfText, type PdfText } from "../pdf.ts";
+import { errorMessage } from "../utils/errors.ts";
 import type { ScraperContext, ScraperDef } from "./types.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
@@ -213,6 +214,16 @@ const PAGE_MARKER = /^-- \d+ of \d+ --$/;
 // An HTML error page or a truncated download saved under the right name is the
 // most likely bad input here, and it would otherwise reach the parse as a
 // confusing error or, for .txt, as "text".
+// A dropped file's bytes, or why they could not be read, so one bad file is
+// rejected without stopping the rest.
+export function readDropFile(dir: string, filename: string): Buffer | string {
+	try {
+		return readFileSync(join(dir, filename));
+	} catch (err) {
+		return `could not read: ${errorMessage(err)}`;
+	}
+}
+
 export async function readMinutesText(
 	bytes: Buffer,
 	ext: ParsedName["ext"],
@@ -437,7 +448,11 @@ const scraper: ScraperDef = {
 				continue;
 			}
 
-			const bytes = readFileSync(join(dir, filename));
+			const bytes = readDropFile(dir, filename);
+			if (typeof bytes === "string") {
+				rejected.push(`${filename}: ${bytes}`);
+				continue;
+			}
 			// A bad file is never archived, so it cannot match a held hash and
 			// always reaches the check in readMinutesText.
 			if (seenHash.get(sha256(bytes))) {
@@ -477,7 +492,7 @@ const scraper: ScraperDef = {
 			}
 			// The document and its items commit together: the hash skip above must
 			// only ever match a fully ingested file.
-			ctx.db.atomically(() => {
+			ctx.atomically(() => {
 				const { documentId } = ctx.ingestLocal(bytes, {
 					url: parsed.minutesUrl,
 					docType: "minutes",

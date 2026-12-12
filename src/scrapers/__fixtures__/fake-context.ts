@@ -90,7 +90,6 @@ export function fakeScraperContext(
 		// currently needs from a test.
 		db: {
 			raw: { prepare: () => ({ get: () => undefined }) },
-			atomically: <T>(fn: () => T) => fn(),
 		} as unknown as ScraperContext["db"],
 		counts: {
 			documentsFetched: 0,
@@ -120,6 +119,7 @@ export function fakeScraperContext(
 			ingested.push({ bytes, meta });
 			return { documentId: nextDocumentId++, isNew: true };
 		},
+		atomically: <T>(fn: () => T) => fn(),
 		insertItem(item: NewItemInput) {
 			items.push(item);
 			return { id: nextItemId++, isNew: true };

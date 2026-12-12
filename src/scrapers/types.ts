@@ -41,6 +41,9 @@ export interface ScraperContext {
 	sourceId: number;
 	db: Db;
 	counts: ScraperCounts;
+	// Runs fn in one transaction. On rollback the new-row counts go back too,
+	// so a failed run never reports rows it did not keep.
+	atomically: <T>(fn: () => T) => T;
 	// Polite fetch WITHOUT archiving (probing endpoints, listing pages you discard).
 	fetchRaw: (url: string, opts?: FetchOpts) => Promise<RawResult>;
 	// Polite fetch + raw archive + documents row. Handles conditional GET and
