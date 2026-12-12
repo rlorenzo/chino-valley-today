@@ -227,7 +227,9 @@ export function flyerEventToItem(
 			// all day. The brief shows no time for a midnight carrier.
 			eventTimes: e.start
 				? `${to12h(e.start)}${e.end ? ` - ${to12h(e.end)}` : ""}`
-				: null,
+				: e.end
+					? `until ${to12h(e.end)}`
+					: null,
 			price: e.price,
 			flyerUrl: opts.flyerUrl,
 			newsletter: opts.subject,
@@ -250,9 +252,12 @@ export function flyerEventToItem(
  * Recomputes meta.review for every museum event from the stored readings and
  * decisions, so the result never depends on the order flyers were read or
  * decided. Every reading stays; only the newest newsletter's readings of an
- * event (meta.eventKey) are live, one per session (external_id, the first
- * read). A live reading takes the latest decision made on any reading with the
- * same content (meta.fp), else "pending". Every other reading is "superseded".
+ * event (meta.eventKey) are live, and a flyer reprinted in a later issue
+ * counts as part of it (relist). One reading per session (external_id) is
+ * live: if the issue's flyers disagree, the one whose content was decided
+ * most recently, else the lowest fingerprint. It takes the latest decision
+ * made on any reading with the same content (meta.fp), else "pending". Every
+ * other reading is "superseded".
  * Runs after each stored flyer and each approve or reject.
  * ponytail: rescans every museum event each time; fine at a few newsletters a
  * month, scope it to the changed eventKeys if that ever grows large.
@@ -287,19 +292,42 @@ export function reconcile(db: Db): void {
 		if (r.m.decision && (!d || String(r.m.decidedAt) >= String(d.decidedAt)))
 			decided.set(r.fp, r.m);
 	}
-	const seen = new Set<unknown>();
+	const rank = (r: (typeof rows)[number]) =>
+		String(decided.get(r.fp)?.decidedAt ?? "");
+	const winner = new Map<unknown, (typeof rows)[number]>();
+	for (const r of rows
+		.filter((r) => r.sent === (newest.get(r.m.eventKey) ?? ""))
+		.sort((a, b) => rank(b).localeCompare(rank(a)) || (a.fp < b.fp ? -1 : 1)))
+		if (!winner.has(r.external_id)) winner.set(r.external_id, r);
 	const set = db.raw.prepare(
 		`UPDATE items SET meta = json_set(meta, '$.review', ?) WHERE id = ?`,
 	);
 	for (const r of rows) {
-		const live =
-			r.sent === (newest.get(r.m.eventKey) ?? "") && !seen.has(r.external_id);
-		if (live) seen.add(r.external_id);
-		const review = live
-			? (decided.get(r.fp)?.decision ?? "pending")
-			: "superseded";
+		const review =
+			winner.get(r.external_id) === r
+				? (decided.get(r.fp)?.decision ?? "pending")
+				: "superseded";
 		if (review !== r.m.review) set.run(String(review), r.id);
 	}
+}
+
+/**
+ * A flyer already read, reprinted unchanged in a newer issue: its readings
+ * belong to that issue too, so a sibling session the issue moved to a new
+ * flyer does not retire them. No model call: the stored reading is reused.
+ */
+export function relist(db: Db, flyerUrl: string, sentAt: string): void {
+	db.atomically(() => {
+		const moved = db.raw
+			.prepare(
+				`UPDATE items SET meta = json_set(meta, '$.sent', ?1)
+          WHERE item_type = 'event'
+            AND document_id IN (SELECT id FROM documents WHERE url = ?2)
+            AND json_extract(meta, '$.sent') < ?1`,
+			)
+			.run(sentAt, flyerUrl).changes;
+		if (moved) reconcile(db);
+	});
 }
 
 async function readFlyer(
@@ -493,6 +521,7 @@ async function run(ctx: ScraperContext): Promise<void> {
 			}
 			for (const flyerUrl of flyers) {
 				if (ctx.db.latestDocument(flyerUrl)) {
+					relist(ctx.db, flyerUrl, meta.sentAt);
 					skipped++;
 					continue;
 				}

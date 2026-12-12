@@ -51,10 +51,9 @@ export function decide(
 	);
 	return db.atomically(() => {
 		const at = new Date().toISOString();
-		const n = ids.reduce(
-			(n, id) => n + Number(stmt.run(verdict, at, id).changes),
-			0,
-		);
+		let n = 0;
+		for (const id of new Set(ids))
+			n += Number(stmt.run(verdict, at, id).changes);
 		if (n) reconcile(db);
 		return n;
 	});
@@ -69,7 +68,14 @@ if (
 	if (cmd === "approve" || cmd === "reject") {
 		// Ids only, no "all": these are Tier C, and EDITORIAL.md requires an
 		// explicit per-item acknowledgment.
-		const ids = rest.map(Number).filter(Number.isInteger);
+		const bad = rest.filter((a) => !/^[1-9]\d*$/.test(a));
+		if (bad.length || !rest.length) {
+			console.error(
+				"Usage: npm run cym:review approve|reject <item id>... (positive integers)",
+			);
+			process.exit(1);
+		}
+		const ids = [...new Set(rest.map(Number))];
 		const verdict = cmd === "approve" ? "approved" : "rejected";
 		const n = decide(db, ids, verdict);
 		console.log(

@@ -6,6 +6,7 @@ import {
 	flyerEventToItem,
 	newsletterParts,
 	reconcile,
+	relist,
 	validateFlyerEvents,
 } from "./cym-newsletter-mail.ts";
 
@@ -144,7 +145,9 @@ describe("validateFlyerEvents", () => {
 	});
 
 	test("a reply without an events array is a rejection, not a crash", () => {
-		assert.deepEqual(validateFlyerEvents("nope", "2026-12-01").events, []);
+		const r = validateFlyerEvents("nope", "2026-12-01");
+		assert.deepEqual(r.events, []);
+		assert.equal(r.rejected.length, 1);
 	});
 });
 
@@ -217,6 +220,25 @@ describe("flyerEventToItem", () => {
 		assert.equal(meta.allDay, undefined);
 		assert.equal(meta.eventTimes, null);
 		assert.equal(item.external_id, "2026-07-04-notime-crafts");
+	});
+
+	test("an end time without a start is kept as 'until'", () => {
+		const item = flyerEventToItem(
+			{
+				title: "Crafts",
+				date: "2026-07-04",
+				start: null,
+				end: "19:00",
+				price: null,
+				details: null,
+				location: null,
+			},
+			opts,
+		);
+		assert.equal(
+			(item.meta as Record<string, unknown>).eventTimes,
+			"until 7:00 PM",
+		);
 	});
 
 	test("a title ending 'at <place>' does not collide with a printed venue", () => {
@@ -374,6 +396,7 @@ describe("cym-review", () => {
 			sent: string,
 			starts: string[],
 			date = "2026-12-12",
+			price: string | null = null,
 		) => {
 			const url = `https://mcusercontent.com/f8dbe2ab7ac053d83e0acad42/images/${name}.png`;
 			const doc = db.insertDocument({
@@ -392,7 +415,7 @@ describe("cym-review", () => {
 								date,
 								start,
 								end: null,
-								price: null,
+								price,
 								details: null,
 								location: null,
 							},
@@ -464,5 +487,36 @@ describe("cym-review", () => {
 		// Withdrawing the approval applies to that content everywhere.
 		assert.equal(decide(db, [d3], "rejected"), 1);
 		assert.equal(review(d3), "rejected");
+		// A repeated id is one event.
+		const [x] = store("x", sent(9), ["16:00"], "2026-12-26");
+		assert.equal(decide(db, [x, x], "approved"), 1);
+
+		// One issue's flyers disagree about a session: the decided reading wins
+		// whichever flyer is read first.
+		for (const [date, first, second, expected] of [
+			["2027-01-02", "$5", "Free", ["superseded", "approved"]],
+			["2027-01-09", "Free", "$5", ["approved", "superseded"]],
+		] as const) {
+			const [ok] = store(`${date}-a`, sent(10), ["10:00"], date, "Free");
+			decide(db, [ok], "approved");
+			const [p1] = store(`${date}-b`, sent(11), ["10:00"], date, first);
+			const [p2] = store(`${date}-c`, sent(11), ["10:00"], date, second);
+			assert.deepEqual([review(p1), review(p2)], expected, date);
+		}
+
+		// A newer issue reuses the 9 AM flyer and moves 2 PM to 3 PM on a new
+		// one: 9 AM stays approved without a reread, 3 PM goes to review.
+		const flyer = (name: string) =>
+			`https://mcusercontent.com/f8dbe2ab7ac053d83e0acad42/images/${name}.png`;
+		const [r9] = store("r9", sent(12), ["09:00"], "2027-01-16");
+		const [r14] = store("r14", sent(12), ["14:00"], "2027-01-16");
+		decide(db, [r9, r14], "approved");
+		relist(db, flyer("r9"), sent(13));
+		const [r15] = store("r15", sent(13), ["15:00"], "2027-01-16");
+		assert.deepEqual([r9, r14, r15].map(review), [
+			"approved",
+			"superseded",
+			"pending",
+		]);
 	});
 });
