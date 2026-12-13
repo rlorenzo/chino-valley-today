@@ -35,7 +35,8 @@ export const MANUAL_PULL_GRACE_DAYS: Record<string, number> = {
 };
 
 // Sources whose failures are known and waiting on someone outside the project,
-// with the reason /health prints instead of flagging them. Keep this short and
+// with the reason /health prints instead of flagging them. run-one.ts skips a
+// paused source without fetching, so its timer group stays green. Keep this short and
 // remove an entry as soon as the source can run again: a pause hides real
 // failures for as long as it stands.
 export const PAUSED_SOURCES: Record<string, string> = {

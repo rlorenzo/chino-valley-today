@@ -3,6 +3,7 @@
 import { buildContext } from "./context.ts";
 import { openDb } from "./db/index.ts";
 import { SOURCE_TOS_REGISTRY } from "./gates/tos-config.ts";
+import { PAUSED_SOURCES } from "./pipeline/source-health.ts";
 import { SCRAPERS } from "./scrapers/registry.ts";
 import type { ScraperDef } from "./scrapers/types.ts";
 import { errorMessage } from "./utils/errors.ts";
@@ -13,6 +14,13 @@ if (!key || !(key in SCRAPERS)) {
 		`usage: node src/run-one.ts <key>\nkeys: ${Object.keys(SCRAPERS).join(", ")}`,
 	);
 	process.exit(1);
+}
+
+// A known, external blocker: calling the source would only fail again and turn
+// the whole timer group red, hiding failures nobody knows about yet.
+if (Object.hasOwn(PAUSED_SOURCES, key)) {
+	console.log(`Scraper ${key} is paused: ${PAUSED_SOURCES[key]} Skipping.`);
+	process.exit(0);
 }
 
 const mod = await import(SCRAPERS[key]);
