@@ -119,6 +119,7 @@ export function fakeScraperContext(
 			ingested.push({ bytes, meta });
 			return { documentId: nextDocumentId++, isNew: true };
 		},
+		atomically: <T>(fn: () => T) => fn(),
 		insertItem(item: NewItemInput) {
 			items.push(item);
 			return { id: nextItemId++, isNew: true };

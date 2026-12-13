@@ -47,6 +47,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { extractPdfText, type PdfText } from "../pdf.ts";
+import { errorMessage } from "../utils/errors.ts";
 import type { ScraperContext, ScraperDef } from "./types.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
@@ -54,11 +55,13 @@ const repoRoot = join(import.meta.dirname, "..", "..");
 // Overridable so the test can point at a fixture directory; production uses
 // the default. Relative values resolve against the repo root, not the process
 // working directory, so a run from anywhere finds the same drop.
-function dropDir(): string {
-	const configured =
-		process.env.CVT_MINUTES_DROP_DIR ?? "data/incoming/chinohills-minutes";
+export function resolveDropDir(envVar: string, fallback: string): string {
+	const configured = process.env[envVar] ?? fallback;
 	return isAbsolute(configured) ? configured : join(repoRoot, configured);
 }
+
+const dropDir = () =>
+	resolveDropDir("CVT_MINUTES_DROP_DIR", "data/incoming/chinohills-minutes");
 
 // The eight bodies, each with the Laserfiche folder a reader should open. These
 // URLs are recorded on items and documents as the reader-facing link; nothing
@@ -159,7 +162,7 @@ export function parseFilename(filename: string): ParsedName | string {
 // absent ones: they attach the wrong record to a meeting. Absence of any date
 // in the text is not evidence of a mismatch (scanned minutes OCR poorly), so
 // that case passes with a note rather than failing.
-const MONTHS = [
+export const MONTHS = [
 	"january",
 	"february",
 	"march",
@@ -211,6 +214,16 @@ const PAGE_MARKER = /^-- \d+ of \d+ --$/;
 // An HTML error page or a truncated download saved under the right name is the
 // most likely bad input here, and it would otherwise reach the parse as a
 // confusing error or, for .txt, as "text".
+// A dropped file's bytes, or why they could not be read, so one bad file is
+// rejected without stopping the rest.
+export function readDropFile(dir: string, filename: string): Buffer | string {
+	try {
+		return readFileSync(join(dir, filename));
+	} catch (err) {
+		return `could not read: ${errorMessage(err)}`;
+	}
+}
+
 export async function readMinutesText(
 	bytes: Buffer,
 	ext: ParsedName["ext"],
@@ -435,7 +448,11 @@ const scraper: ScraperDef = {
 				continue;
 			}
 
-			const bytes = readFileSync(join(dir, filename));
+			const bytes = readDropFile(dir, filename);
+			if (typeof bytes === "string") {
+				rejected.push(`${filename}: ${bytes}`);
+				continue;
+			}
 			// A bad file is never archived, so it cannot match a held hash and
 			// always reaches the check in readMinutesText.
 			if (seenHash.get(sha256(bytes))) {
@@ -466,15 +483,6 @@ const scraper: ScraperDef = {
 			}
 
 			const title = `${parsed.bodyName} — minutes, ${parsed.date}`;
-			const { documentId } = ctx.ingestLocal(bytes, {
-				url: parsed.minutesUrl,
-				docType: "minutes",
-				ext: parsed.ext,
-				title,
-				meetingDate: parsed.date,
-			});
-			ingested++;
-
 			const items = extractMinutesItems(text);
 			if (items.length === 0) {
 				ctx.note(
@@ -482,28 +490,40 @@ const scraper: ScraperDef = {
 						"parsed from it — the document is stored and linked, with no item breakdown.",
 				);
 			}
-			for (const item of items) {
-				const r = ctx.insertItem({
-					document_id: documentId,
-					source_url: parsed.minutesUrl,
-					item_type: "agenda_item",
-					external_id: `${parsed.bodySlug}-${parsed.date}-${item.num}`,
-					title: item.title || `Item ${item.num}`,
-					body: item.body,
-					occurred_at: parsed.date,
-					meta: {
-						body: parsed.bodyName,
-						bodySlug: parsed.bodySlug,
-						itemNumber: item.num,
-						videoOffset: item.videoOffset,
-						// Distinguishes an outcome recorded in minutes from the same
-						// item as it appeared on the agenda beforehand.
-						record: "minutes",
-						sourceFile: filename,
-					},
+			// The document and its items commit together: the hash skip above must
+			// only ever match a fully ingested file.
+			ctx.atomically(() => {
+				const { documentId } = ctx.ingestLocal(bytes, {
+					url: parsed.minutesUrl,
+					docType: "minutes",
+					ext: parsed.ext,
+					title,
+					meetingDate: parsed.date,
 				});
-				if (r.isNew) itemsInserted++;
-			}
+				for (const item of items) {
+					const r = ctx.insertItem({
+						document_id: documentId,
+						source_url: parsed.minutesUrl,
+						item_type: "agenda_item",
+						external_id: `${parsed.bodySlug}-${parsed.date}-${item.num}`,
+						title: item.title || `Item ${item.num}`,
+						body: item.body,
+						occurred_at: parsed.date,
+						meta: {
+							body: parsed.bodyName,
+							bodySlug: parsed.bodySlug,
+							itemNumber: item.num,
+							videoOffset: item.videoOffset,
+							// Distinguishes an outcome recorded in minutes from the same
+							// item as it appeared on the agenda beforehand.
+							record: "minutes",
+							sourceFile: filename,
+						},
+					});
+					if (r.isNew) itemsInserted++;
+				}
+			});
+			ingested++;
 		}
 
 		ctx.note(

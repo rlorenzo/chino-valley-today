@@ -417,7 +417,7 @@ async function ingestFlyer(
 	// Document and events commit together, and the "already read" check is
 	// repeated under the write lock: an interrupted run leaves no half-stored
 	// flyer, and an overlapping run cannot reset an approval to pending.
-	return ctx.db.atomically(() => {
+	return ctx.atomically(() => {
 		if (ctx.db.latestDocument(flyerUrl)) return null;
 		const doc = ctx.ingestLocal(res.body, {
 			url: flyerUrl,

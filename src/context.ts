@@ -172,6 +172,15 @@ export function buildContext(
 			if (isNew) counts.documentsNew++;
 			return { documentId: id, isNew };
 		},
+		atomically(fn) {
+			const { documentsNew, itemsNew } = counts;
+			try {
+				return db.atomically(fn);
+			} catch (err) {
+				Object.assign(counts, { documentsNew, itemsNew });
+				throw err;
+			}
+		},
 		insertItem(item) {
 			counts.itemsSeen++;
 			const r = db.insertItem(item);
