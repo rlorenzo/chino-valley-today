@@ -4,7 +4,7 @@
 
 	// This project has no single index/main. Every entry below is a real one:
 	//  - the eight CLI entry points invoked by npm scripts (see package.json)
-	//  - all 13 scrapers, which registry.ts references by STRING PATH and imports
+	//  - the scrapers, which registry.ts references by STRING PATH and imports
 	//    dynamically at runtime. Static analysis cannot follow that, so omitting
 	//    them reports every scraper as dead code.
 	//  - the test files, which node --test discovers by glob
@@ -24,7 +24,7 @@
 		// `node scripts/rekey-external-ids.mjs --apply`.
 		"scripts/*.mjs",
 		"scripts/*.ts",
-		"src/scrapers/*.ts",
+		"src/scrapers/**/*.ts",
 		"src/**/*.test.ts",
 		"scripts/**/*.test.ts",
 		// Run by CI's "Site tests" step, from site/ with the site's own deps.
@@ -35,7 +35,7 @@
 	],
 
 	"duplicates": {
-		// 2 = report every duplicate pair. This codebase has 13 independently
+		// 2 = report every duplicate pair. This codebase has many independently
 		// written scrapers, where the same helper tends to be re-typed rather than
 		// shared, so pair-level clones are exactly what is worth seeing.
 		"minOccurrences": 2
