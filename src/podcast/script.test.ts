@@ -280,8 +280,10 @@ describe("podcastChecks", () => {
 		const C = "https://chino.test/calendar/1";
 		const [failure] = missing("Planning Commission Meeting", C);
 		// The repair pass works from this text alone.
-		assert.match(failure.detail, /Planning Commission Meeting — 2026-11-18/);
-		assert.ok(failure.detail.includes(C));
+		assert.equal(
+			failure.detail,
+			`"## Week ahead" leaves out a public meeting: Planning Commission Meeting — 2026-11-18 6:00 PM 13220 Central Avenue. Add a turn for it citing ${C}`,
+		);
 		// validDraft's week ahead cites B; A is cited only under "Last week".
 		assert.equal(missing("Planning Commission Meeting", B).length, 0);
 		assert.equal(missing("Planning Commission Meeting", A).length, 1);
