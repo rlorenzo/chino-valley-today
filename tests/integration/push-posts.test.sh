@@ -53,7 +53,7 @@ run_push() {
 }
 
 upstream_has() {
-	git_c -C "$UPSTREAM" ls-tree -r --name-only main | grep -qx "$1"
+	grep -qx "$1" <<<"$(git_c -C "$UPSTREAM" ls-tree -r --name-only main)"
 }
 
 echo "1. A quiet run commits nothing and succeeds..."
@@ -124,7 +124,7 @@ git_c -C "$HOST" rev-parse --verify HEAD >/dev/null || {
 if [ -d "$HOST/.git/rebase-merge" ] || [ -d "$HOST/.git/rebase-apply" ]; then
 	echo "FAIL: the checkout was left mid-rebase"; exit 1
 fi
-git_c -C "$HOST" log --oneline -1 | grep -q "content: publish" || {
+grep -q "content: publish" <<<"$(git_c -C "$HOST" log --oneline -1)" || {
 	echo "FAIL: the commit was lost by the abort"; exit 1; }
 echo "OK: conflict refused, commit retained, tree clean."
 
