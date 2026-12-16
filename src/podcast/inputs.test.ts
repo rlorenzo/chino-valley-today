@@ -8,6 +8,7 @@ import { ROOT } from "../store.ts";
 import {
 	dedupeEvents,
 	laDatePlusDays,
+	mergeAllDayRuns,
 	pacificDay,
 	pendingAudioEpisode,
 	podcastInputs,
@@ -60,6 +61,7 @@ function addEvent(
 	id: string,
 	occurredAt: string,
 	title: string,
+	meta?: Record<string, unknown>,
 ): void {
 	const sourceId = db.upsertSource({
 		key: sourceKey,
@@ -81,6 +83,7 @@ function addEvent(
 		external_id: id,
 		title,
 		occurred_at: occurredAt,
+		meta,
 	});
 }
 
@@ -827,5 +830,71 @@ describe("week-ahead curation", () => {
 				"2026-09-15 planning commission meeting",
 			],
 		);
+	});
+
+	test("mergeAllDayRuns: adjacent all-day listings fold, everything else stays", () => {
+		const row = (
+			date: string,
+			title: string,
+			time = "all day",
+			venue = "Lugo",
+		) => ({
+			date,
+			time,
+			title,
+			venue,
+			url: `https://example.org/${date}`,
+		});
+		const merged = mergeAllDayRuns([
+			row("2026-11-02", "Food Drive"),
+			row("2026-11-02", "Food Drive", "all day", "Ayala"),
+			row("2026-11-03", "food drive"),
+			row("2026-11-03", "Fall Play", "7:00 PM"),
+			row("2026-11-04", "Food Drive"),
+			row("2026-11-04", "Fall Play", "7:00 PM"),
+			// A gap day starts a new run.
+			row("2026-11-06", "Food Drive"),
+		]);
+		assert.deepEqual(
+			merged.map((e) => [e.title, e.venue, e.date, e.through]),
+			[
+				["Food Drive", "Lugo", "2026-11-02", "2026-11-04"],
+				["Food Drive", "Ayala", "2026-11-02", undefined],
+				["Fall Play", "Lugo", "2026-11-03", undefined],
+				["Fall Play", "Lugo", "2026-11-04", undefined],
+				["Food Drive", "Lugo", "2026-11-06", undefined],
+			],
+		);
+	});
+
+	test("an all-day run reports its real last day, past the episode's Sunday", () => {
+		const db = openDb(":memory:");
+		try {
+			// Midnight Pacific, Saturday September 12 through Tuesday the 15th.
+			for (const d of ["12", "13", "14", "15"])
+				addEvent(
+					db,
+					"cvusd-calendar",
+					`drive-${d}`,
+					`2026-09-${d}T07:00:00.000Z`,
+					"Food Drive",
+					{ allDay: true },
+				);
+			addEvent(
+				db,
+				"cvusd-calendar",
+				"later",
+				"2026-09-14T07:00:00.000Z",
+				"Starts Next Week",
+				{ allDay: true },
+			);
+			const { events } = podcastInputs(db, MONDAY, MONDAY);
+			assert.deepEqual(
+				events.map((e) => [e.title, e.date, e.through]),
+				[["Food Drive", "2026-09-12", "2026-09-15"]],
+			);
+		} finally {
+			db.raw.close();
+		}
 	});
 });

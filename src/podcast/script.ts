@@ -10,9 +10,8 @@
 import { createHash } from "node:crypto";
 import type { GateFailure } from "../gates/validators.ts";
 import type { BundleItem, MeetingBundle } from "../pipeline/bundle.ts";
-import type { BriefEventAhead } from "../pipeline/posts.ts";
 import { isoWeekOf, localMeetingDate } from "../tiera/util.ts";
-import type { PodcastInputs, PodcastPost } from "./inputs.ts";
+import type { PodcastEvent, PodcastInputs, PodcastPost } from "./inputs.ts";
 
 const SHOW_TITLE = "Chino Valley Today, the Week in Review";
 const HOSTS = ["Maya", "Dan"] as const;
@@ -232,6 +231,20 @@ const PAST_MEETING_RE =
 	/(?<!\bto )(?<!\bbe )(?<!\bto \w+ly )(?<!\bbe \w+ly )\b(met|held|convened|voted|approved|adopted|rejected|denied|passed|heard|discussed|decided|awarded|ratified)\b/i;
 
 /**
+ * Public meetings the week-ahead section may not leave out. Matched on the
+ * body's name, not on "meeting": a winter-sports parent meeting is the writer's
+ * to pick or drop. A cancelled meeting is not required either.
+ */
+const PUBLIC_MEETING_RE =
+	/\b(?:city council|commission|committee|board of (?:education|directors))\b/i;
+
+export function requiredMeetings(events: PodcastEvent[]): PodcastEvent[] {
+	return events.filter(
+		(e) => PUBLIC_MEETING_RE.test(e.title) && !/\bcancell?ed\b/i.test(e.title),
+	);
+}
+
+/**
  * Format checks Gate 1 has no way to express, merged into its report by
  * gate-run's `extraChecks`. Every failure is `markup`: each one says the draft
  * is not shaped like a transcript, which is the gate the validators use for
@@ -246,6 +259,8 @@ export function podcastChecks(
 	// The cited URLs that are PREVIEWS. Empty when the caller has no post types
 	// to hand, which only disables the check below.
 	previewUrls: ReadonlySet<string> = new Set(),
+	// The week's calendar, for the public meetings the script has to name.
+	events: PodcastEvent[] = [],
 ): GateFailure[] {
 	const failures: GateFailure[] = [];
 	const headings: string[] = [];
@@ -340,6 +355,19 @@ export function podcastChecks(
 		});
 	}
 
+	const aheadUrls = new Set(
+		turns.filter((t) => t.section === "Week ahead").flatMap((t) => t.urls),
+	);
+	for (const e of requiredMeetings(events)) {
+		if (aheadUrls.has(e.url)) continue;
+		failures.push({
+			gate: "markup",
+			detail:
+				`"## Week ahead" leaves out a public meeting: ${e.title} — ${eventLine(e)}. ` +
+				`Add a turn for it citing ${e.url}`,
+		});
+	}
+
 	const words = turns.reduce((n, t) => n + wordCount(t.text), 0);
 	if (words < minWords || words > WORDS_MAX) {
 		failures.push({
@@ -359,8 +387,9 @@ function sha256(s: string): string {
 }
 
 /** One line of fact per calendar event, and who a holiday closes. */
-export function eventLine(e: BriefEventAhead): string {
-	const base = `${e.date} ${e.time ?? ""} ${e.venue ?? ""}`
+export function eventLine(e: PodcastEvent): string {
+	const run = e.through ? `, daily through ${e.through},` : "";
+	const base = `${e.date} ${e.time ?? ""}${run} ${e.venue ?? ""}`
 		.replace(/\s+/g, " ")
 		.trim();
 	// A folded holiday closure's whole content is who is closed, and it lives in
@@ -410,7 +439,7 @@ function postItem(p: PodcastPost): BundleItem {
 	};
 }
 
-function eventItem(e: BriefEventAhead): BundleItem {
+function eventItem(e: PodcastEvent): BundleItem {
 	const body = eventLine(e);
 	return {
 		title: e.title,
@@ -500,6 +529,7 @@ FORMAT — follow exactly; a script that breaks any of these rules is discarded.
 	}
 - Last week: the week's published stories. Week ahead: the coming week's scheduled events. Say each fact ONCE — a fact stated in one section must not be restated in the other.
 - Week ahead carries AT MOST 10 events, and fewer is fine. The list you are given is already stripped of the programs that run every week, so what is left is the choice: pick the ones a listener would change their plans for, and drop the rest without mentioning them.
+- Every City Council, commission, committee and board meeting on the list is REQUIRED, one turn each citing its own listing, and counts toward the 10. Only a cancelled one may be left out.
 - Spread those picks across the audiences in the town rather than stacking one kind: something for families, something for kids and teens, something outdoors or about nature, something an adult on their own would go to, and the public meetings that decide things. A week ahead that is five library programs in a row has failed even when every line is true.
 - Two listings of the same event — the same thing under an English and a Spanish title, or one calendar calling a game "Annual Milkcan Game" and another "Milkcan @ Chino HS" — are ONE pick. Say it once, in the words of whichever listing is clearer.
 
@@ -569,6 +599,7 @@ export function podcastRepairGuidance(minWords = WORDS_MIN): string {
 		"If a failure says a host asked a question, restate it as a statement of the same fact. " +
 		'If a failure names the sections, fix the headings to exactly "## Last week", "## Week ahead" in that order — there is no opening section to write. ' +
 		"If a failure says a turn cites a preview and speaks in the past tense, rewrite that turn to say only what was scheduled, or delete it. " +
+		'If a failure says a public meeting is left out, add one turn for it under "## Week ahead" using only the title, date, time, place and URL the failure gives, and drop another event if that makes more than 10. ' +
 		(minWords < WORDS_MIN
 			? `If a failure gives a word count, cut or expand turns to land between ${minWords} and ${WORDS_MAX} spoken words without adding any fact that is not already in the draft. ` +
 				"This week's material is thin and a short episode is the correct outcome: fixing an unrelated failure must never become an excuse to say more than the " +

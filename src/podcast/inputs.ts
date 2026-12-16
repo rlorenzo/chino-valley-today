@@ -44,9 +44,15 @@ export interface PodcastPost {
 	postType: string;
 }
 
+/** A calendar listing, or an unbroken run of all-day ones. */
+export interface PodcastEvent extends BriefEventAhead {
+	/** Last day of the run (YYYY-MM-DD); absent on a single-day event. */
+	through?: string;
+}
+
 export interface PodcastInputs {
 	posts: PodcastPost[];
-	events: BriefEventAhead[];
+	events: PodcastEvent[];
 }
 
 // A post digesting the record rather than entering it is not a story to review:
@@ -265,6 +271,33 @@ export function dedupeEvents<
 }
 
 /**
+ * One entry per unbroken daily run of an all-day listing. A school calendar
+ * files a week-long food drive as seven rows, which crowds the list the script
+ * picks from. Timed listings are left alone: each night of a play has its own
+ * start time, and the listing for that night is what a turn cites.
+ */
+export function mergeAllDayRuns(events: PodcastEvent[]): PodcastEvent[] {
+	const out: PodcastEvent[] = [];
+	const runs = new Map<string, PodcastEvent>();
+	for (const e of events) {
+		if (e.time !== "all day") {
+			out.push(e);
+			continue;
+		}
+		const key = `${normalizeTitle(e.title)}|${e.venue ?? ""}`;
+		const run = runs.get(key);
+		if (run && laDatePlusDays(run.through ?? run.date, 1) === e.date) {
+			run.through = e.date;
+			continue;
+		}
+		const start = { ...e };
+		runs.set(key, start);
+		out.push(start);
+	}
+	return out;
+}
+
+/**
  * A past-week weather advisory with nothing left to say by Monday.
  *
  * Gated on the slug marker and not on `post_type` alone, because
@@ -371,27 +404,30 @@ export function podcastInputs(
 
 	// The brief's own week-ahead rail, asked for a different week. Anchored on
 	// the SUNDAY before the episode because selectUpcomingEvents is exclusive of
-	// its anchor day, so a 7-day horizon from Sunday is Monday..Sunday — the
-	// week the episode previews.
+	// its anchor day. The horizon runs past the episode's own week so a run of
+	// all-day listings reports its real last day rather than the window's edge;
+	// anything STARTING after that Sunday is cut once the runs are merged.
 	// Unapproved rows must not count toward a standing program either.
 	const calendar = queryItems(db, {
 		sourceKeys: CALENDAR_SOURCES,
 		itemTypes: ["event"],
 	}).filter((row) => !heldForReview(row));
 	const standing = standingProgramTitles(calendar, mondayDate);
-	const events = stillAhead(
-		dedupeEvents(
-			railEntries(
-				selectUpcomingEvents(
-					calendar,
-					pacificDay(laDatePlusDays(mondayDate, -1)),
-					7,
-				),
-				(url) => url,
-			).filter((e) => !standing.has(normalizeTitle(e.title))),
+	const weekEnd = laDatePlusDays(mondayDate, 6);
+	const events = mergeAllDayRuns(
+		stillAhead(
+			dedupeEvents(
+				railEntries(
+					selectUpcomingEvents(
+						calendar,
+						pacificDay(laDatePlusDays(mondayDate, -1)),
+					),
+					(url) => url,
+				).filter((e) => !standing.has(normalizeTitle(e.title))),
+			),
+			now,
 		),
-		now,
-	);
+	).filter((e) => e.date <= weekEnd);
 
 	return { posts, events };
 }

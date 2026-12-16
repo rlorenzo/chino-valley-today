@@ -263,7 +263,7 @@ await runGatedPipeline({
 	meetingDate: mondayDate,
 	repairGuidance: podcastRepairGuidance(minWords),
 	extraChecks: (draftMd: string) =>
-		podcastChecks(draftMd, minWords, previewUrls),
+		podcastChecks(draftMd, minWords, previewUrls, inputs.events),
 	beforePublish: withAudio,
 	afterPublish: () => publishEpisodeAudio(slug),
 });

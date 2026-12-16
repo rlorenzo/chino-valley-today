@@ -264,6 +264,36 @@ describe("podcastChecks", () => {
 		);
 	});
 
+	test("requires every public meeting on the calendar, in the week ahead", () => {
+		const event = (title: string, url: string) => ({
+			date: "2026-11-18",
+			time: "6:00 PM",
+			title,
+			venue: "13220 Central Avenue",
+			url,
+		});
+		const missing = (title: string, url: string) =>
+			podcastChecks(validDraft(), undefined, undefined, [
+				event(title, url),
+			]).filter((f) => /leaves out a public meeting/.test(f.detail));
+
+		const C = "https://chino.test/calendar/1";
+		const [failure] = missing("Planning Commission Meeting", C);
+		// The repair pass works from this text alone.
+		assert.match(failure.detail, /Planning Commission Meeting — 2026-11-18/);
+		assert.ok(failure.detail.includes(C));
+		// validDraft's week ahead cites B; A is cited only under "Last week".
+		assert.equal(missing("Planning Commission Meeting", B).length, 0);
+		assert.equal(missing("Planning Commission Meeting", A).length, 1);
+		for (const optional of [
+			"Cancelled - Planning Commission Meeting",
+			"CANCELLED City Council - Regular Meeting",
+			"Winter Sports Parent Meeting (MPR)",
+		]) {
+			assert.equal(missing(optional, C).length, 0, optional);
+		}
+	});
+
 	test("rejects a draft that is too short or too long", () => {
 		const short = podcastChecks(validDraft(10));
 		assert.equal(short.length, 1);
@@ -453,6 +483,20 @@ describe("buildPodcastBundle", () => {
 });
 
 describe("eventLine", () => {
+	test("says how long an all-day run lasts", () => {
+		assert.equal(
+			eventLine({
+				date: "2026-11-02",
+				through: "2026-11-12",
+				time: "all day",
+				title: "Lugo Food Drive",
+				venue: "Don Antonio Lugo High School",
+				url: A,
+			}),
+			"2026-11-02 all day, daily through 2026-11-12, Don Antonio Lugo High School",
+		);
+	});
+
 	test("omits the fields the calendar does not have", () => {
 		assert.equal(
 			eventLine({
