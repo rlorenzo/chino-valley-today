@@ -8,6 +8,7 @@ import { ROOT } from "../store.ts";
 import {
 	dedupeEvents,
 	laDatePlusDays,
+	mergeAllDayRuns,
 	pacificDay,
 	pendingAudioEpisode,
 	podcastInputs,
@@ -60,6 +61,7 @@ function addEvent(
 	id: string,
 	occurredAt: string,
 	title: string,
+	meta?: Record<string, unknown>,
 ): void {
 	const sourceId = db.upsertSource({
 		key: sourceKey,
@@ -81,6 +83,7 @@ function addEvent(
 		external_id: id,
 		title,
 		occurred_at: occurredAt,
+		meta,
 	});
 }
 
@@ -809,6 +812,58 @@ describe("week-ahead curation", () => {
 		);
 	});
 
+	test("dedupeEvents: a timed listing replaces an all-day one, but not a run", () => {
+		const allDay = { title: "Book Fair", date: "2026-11-02", time: "all day" };
+		const timed = { ...allDay, time: "5:00 PM" };
+		const run = { ...allDay, through: "2026-11-06" };
+		assert.deepEqual(dedupeEvents([allDay, timed]), [timed]);
+		assert.deepEqual(dedupeEvents([run, timed]), [run, timed]);
+		// A run goes too once every day it covers has a timed listing.
+		const nights = ["02", "03"].map((d) => ({
+			...timed,
+			date: `2026-11-${d}`,
+		}));
+		const twoDays = { ...allDay, through: "2026-11-03" };
+		assert.deepEqual(dedupeEvents([twoDays, ...nights]), nights);
+		assert.deepEqual(dedupeEvents([run, ...nights]), [run, ...nights]);
+	});
+
+	test("dedupeEvents: the longest of several same-start runs is kept", () => {
+		const day = { title: "Food Drive", date: "2026-09-08", time: "all day" };
+		const short = { ...day, through: "2026-09-09" };
+		const long = { ...day, through: "2026-09-10" };
+		assert.deepEqual(dedupeEvents([long, short, day]), [long]);
+		assert.deepEqual(dedupeEvents([day, short, long]), [long]);
+	});
+
+	test("a listing already under way still drops its all-day duplicate", () => {
+		const db = openDb(":memory:");
+		try {
+			const add = (id: string, at: string, title: string, allDay: boolean) =>
+				addEvent(db, "cvusd-calendar", id, at, title, { allDay });
+			// 11:30 AM Pacific on the episode's Monday, and the same fair all day.
+			add("timed", "2026-09-07T18:30:00.000Z", "Book Fair", false);
+			add("all-day", "2026-09-07T07:00:00.000Z", "Book Fair", true);
+			// Runs since Monday; made on Tuesday, the episode says Tuesday onward.
+			for (const d of ["07", "08", "09"])
+				add(`drive-${d}`, `2026-09-${d}T07:00:00.000Z`, "Food Drive", true);
+			const at = (now: string) =>
+				podcastInputs(db, MONDAY, new Date(now)).events.map((e) => [
+					e.title,
+					e.date,
+					e.through,
+				]);
+			assert.deepEqual(at("2026-09-07T19:00:00Z"), [
+				["Food Drive", "2026-09-07", "2026-09-09"],
+			]);
+			assert.deepEqual(at("2026-09-08T19:00:00Z"), [
+				["Food Drive", "2026-09-08", "2026-09-09"],
+			]);
+		} finally {
+			db.raw.close();
+		}
+	});
+
 	test("dedupeEvents: one listing per title per day, later days kept", () => {
 		const events = [
 			{ title: "City Council - Regular Meeting", date: "2026-09-15" },
@@ -827,5 +882,133 @@ describe("week-ahead curation", () => {
 				"2026-09-15 planning commission meeting",
 			],
 		);
+	});
+
+	test("mergeAllDayRuns: adjacent all-day listings fold, everything else stays", () => {
+		const row = (
+			date: string,
+			title: string,
+			time = "all day",
+			venue = "Lugo",
+		) => ({
+			date,
+			time,
+			title,
+			venue,
+			url: `https://example.org/${date}`,
+		});
+		const merged = mergeAllDayRuns([
+			row("2026-11-02", "Food Drive"),
+			row("2026-11-02", "Food Drive", "all day", "Ayala"),
+			row("2026-11-03", "food drive"),
+			// The same listing from a second feed.
+			row("2026-11-03", "food drive"),
+			row("2026-11-03", "Fall Play", "7:00 PM"),
+			row("2026-11-04", "Food Drive"),
+			row("2026-11-04", "Fall Play", "7:00 PM"),
+			// A gap day starts a new run.
+			row("2026-11-06", "Food Drive"),
+		]);
+		assert.deepEqual(
+			merged.map((e) => [e.title, e.venue, e.date, e.through]),
+			[
+				["Food Drive", "Lugo", "2026-11-02", "2026-11-04"],
+				["Food Drive", "Ayala", "2026-11-02", undefined],
+				["Fall Play", "Lugo", "2026-11-03", undefined],
+				["Fall Play", "Lugo", "2026-11-04", undefined],
+				["Food Drive", "Lugo", "2026-11-06", undefined],
+			],
+		);
+	});
+
+	test("an all-day run reports its real last day, past the episode's Sunday", () => {
+		const db = openDb(":memory:");
+		try {
+			// Midnight Pacific, Saturday September 12 through Tuesday the 15th.
+			for (const d of ["12", "13", "14", "15"])
+				addEvent(
+					db,
+					"cvusd-calendar",
+					`drive-${d}`,
+					`2026-09-${d}T07:00:00.000Z`,
+					"Food Drive",
+					{ allDay: true },
+				);
+			addEvent(
+				db,
+				"cvusd-calendar",
+				"later",
+				"2026-09-14T07:00:00.000Z",
+				"Starts Next Week",
+				{ allDay: true },
+			);
+			const { events } = podcastInputs(db, MONDAY, MONDAY);
+			assert.deepEqual(
+				events.map((e) => [e.title, e.date, e.through]),
+				[["Food Drive", "2026-09-12", "2026-09-15"]],
+			);
+		} finally {
+			db.raw.close();
+		}
+	});
+
+	test("another school's same-title listing cannot cut a run short", () => {
+		const db = openDb(":memory:");
+		try {
+			const add = (school: string, day: string) =>
+				addEvent(
+					db,
+					"cvusd-calendar",
+					`${school}-${day}`,
+					`2026-09-${day}T07:00:00.000Z`,
+					"Food Drive",
+					{ allDay: true, venue: school },
+				);
+			for (const day of ["08", "09", "10"]) add("Lugo", day);
+			add("Ayala", "10");
+			// Same title, same start: still one entry, as for a districtwide break.
+			for (const day of ["08", "09", "10"]) add("Chino", day);
+			const { events } = podcastInputs(db, MONDAY, MONDAY);
+			assert.deepEqual(events.map((e) => [e.date, e.through]).sort(), [
+				["2026-09-08", "2026-09-10"],
+				["2026-09-10", undefined],
+			]);
+		} finally {
+			db.raw.close();
+		}
+	});
+
+	test("a holiday closure inside a break does not cut the break short", () => {
+		const db = openDb(":memory:");
+		try {
+			for (const day of ["24", "25", "26", "27"])
+				addEvent(
+					db,
+					"cvusd-calendar",
+					`break-${day}`,
+					`2026-11-${day}T08:00:00.000Z`,
+					"Thanksgiving Break (No School)",
+					{ allDay: true, venue: "Lugo", calendar: "Lugo" },
+				);
+			addEvent(
+				db,
+				"cvusd-calendar",
+				"offices",
+				"2026-11-26T08:00:00.000Z",
+				"Thanksgiving Break (District Offices Closed)",
+				{ allDay: true, venue: "CVUSD", calendar: "CVUSD" },
+			);
+			const monday = pacificDay("2026-11-23");
+			const { events } = podcastInputs(db, monday, monday);
+			const school = events.find((e) => e.venue === "Lugo");
+			assert.deepEqual(
+				[school?.date, school?.through],
+				["2026-11-24", "2026-11-27"],
+			);
+			// The closure itself is still there to be read out.
+			assert.ok(events.some((e) => e.date === "2026-11-26" && e.closed));
+		} finally {
+			db.raw.close();
+		}
 	});
 });

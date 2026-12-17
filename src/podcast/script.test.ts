@@ -264,6 +264,83 @@ describe("podcastChecks", () => {
 		);
 	});
 
+	test("requires every public meeting on the calendar, in the week ahead", () => {
+		const event = (title: string, url: string) => ({
+			date: "2026-11-18",
+			time: "6:00 PM",
+			title,
+			venue: "13220 Central Avenue",
+			url,
+		});
+		const missing = (title: string, url: string) =>
+			podcastChecks(validDraft(), undefined, undefined, [
+				event(title, url),
+			]).filter((f) => /leaves out a public meeting/.test(f.detail));
+
+		const C = "https://chino.test/calendar/1";
+		const [failure] = missing("Planning Commission Meeting", C);
+		// The repair pass works from this text alone.
+		assert.equal(
+			failure.detail,
+			`"## Week ahead" leaves out a public meeting: Planning Commission Meeting — 2026-11-18 6:00 PM 13220 Central Avenue. Add a turn for it citing ${C}`,
+		);
+		// validDraft's week ahead cites B; A is cited only under "Last week".
+		assert.equal(missing("Planning Commission Meeting", B).length, 0);
+		assert.equal(missing("Planning Commission Meeting", A).length, 1);
+		for (const optional of [
+			"Cancelled - Planning Commission Meeting",
+			"CANCELLED City Council - Regular Meeting",
+			"Winter Sports Parent Meeting (MPR)",
+		]) {
+			assert.equal(missing(optional, C).length, 0, optional);
+		}
+	});
+
+	test("meetings sharing one URL each need a turn that names them", () => {
+		const event = (title: string, date = "2026-11-18") => ({
+			date,
+			time: "6:00 PM",
+			title,
+			venue: null,
+			url: B,
+		});
+		const missing = (texts: string[], events: ReturnType<typeof event>[]) =>
+			podcastChecks(
+				[
+					"## Last week",
+					"## Week ahead",
+					...texts.map((t) => turn("Dan", t, B)),
+				].join("\n\n"),
+				0,
+				undefined,
+				events,
+			)
+				.map((f) => /public meeting: (.+?) —/.exec(f.detail)?.[1])
+				.filter(Boolean);
+		const audit = event("Audit Committee Meeting");
+		const facilities = event("Facilities Committee Meeting");
+		const auditTurn = "The Audit Committee meets at 6:00 PM.";
+
+		assert.deepEqual(missing([auditTurn], [audit, facilities]), [
+			"Facilities Committee Meeting",
+		]);
+		assert.deepEqual(
+			missing(
+				[auditTurn, "The Facilities Committee meets at 6:00 PM."],
+				[audit, facilities],
+			),
+			[],
+		);
+		// Two sessions of one committee are two meetings, so two turns.
+		assert.equal(
+			missing(
+				[auditTurn],
+				[audit, event("Audit Committee Meeting", "2026-11-19")],
+			).length,
+			1,
+		);
+	});
+
 	test("rejects a draft that is too short or too long", () => {
 		const short = podcastChecks(validDraft(10));
 		assert.equal(short.length, 1);
@@ -453,6 +530,20 @@ describe("buildPodcastBundle", () => {
 });
 
 describe("eventLine", () => {
+	test("says how long an all-day run lasts", () => {
+		assert.equal(
+			eventLine({
+				date: "2026-11-02",
+				through: "2026-11-12",
+				time: "all day",
+				title: "Lugo Food Drive",
+				venue: "Don Antonio Lugo High School",
+				url: A,
+			}),
+			"2026-11-02 all day, daily through 2026-11-12, Don Antonio Lugo High School",
+		);
+	});
+
 	test("omits the fields the calendar does not have", () => {
 		assert.equal(
 			eventLine({
