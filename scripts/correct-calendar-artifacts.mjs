@@ -88,7 +88,7 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".md"))) {
 		const footer = next.lastIndexOf("\n---\n");
 		next =
 			footer > 0
-				? next.slice(0, footer) + "\n" + correction + next.slice(footer)
+				? `${next.slice(0, footer)}\n${correction}${next.slice(footer)}`
 				: next + correction;
 	}
 

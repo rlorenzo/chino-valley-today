@@ -676,7 +676,9 @@ img {
 	*,
 	*::before,
 	*::after {
+		/* biome-ignore lint/complexity/noImportantStyles: has to beat every component rule */
 		animation-duration: 0.01ms !important;
+		/* biome-ignore lint/complexity/noImportantStyles: has to beat every component rule */
 		transition-duration: 0.01ms !important;
 	}
 }
