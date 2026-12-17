@@ -296,6 +296,51 @@ describe("podcastChecks", () => {
 		}
 	});
 
+	test("meetings sharing one URL each need a turn that names them", () => {
+		const event = (title: string, date = "2026-11-18") => ({
+			date,
+			time: "6:00 PM",
+			title,
+			venue: null,
+			url: B,
+		});
+		const missing = (texts: string[], events: ReturnType<typeof event>[]) =>
+			podcastChecks(
+				[
+					"## Last week",
+					"## Week ahead",
+					...texts.map((t) => turn("Dan", t, B)),
+				].join("\n\n"),
+				0,
+				undefined,
+				events,
+			)
+				.map((f) => /public meeting: (.+?) —/.exec(f.detail)?.[1])
+				.filter(Boolean);
+		const audit = event("Audit Committee Meeting");
+		const facilities = event("Facilities Committee Meeting");
+		const auditTurn = "The Audit Committee meets at 6:00 PM.";
+
+		assert.deepEqual(missing([auditTurn], [audit, facilities]), [
+			"Facilities Committee Meeting",
+		]);
+		assert.deepEqual(
+			missing(
+				[auditTurn, "The Facilities Committee meets at 6:00 PM."],
+				[audit, facilities],
+			),
+			[],
+		);
+		// Two sessions of one committee are two meetings, so two turns.
+		assert.equal(
+			missing(
+				[auditTurn],
+				[audit, event("Audit Committee Meeting", "2026-11-19")],
+			).length,
+			1,
+		);
+	});
+
 	test("rejects a draft that is too short or too long", () => {
 		const short = podcastChecks(validDraft(10));
 		assert.equal(short.length, 1);

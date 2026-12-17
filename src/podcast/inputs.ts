@@ -255,17 +255,42 @@ export function standingProgramTitles(
  * and a script that reads both sounds broken. Same-title sessions at different
  * times (a 10 AM and a 2 PM craft session) are distinct and both kept; a
  * listing with no clock time is dropped when a timed listing of that title
- * exists that day. Which of two listings of one session survives is
- * arbitrary, so dedupeByKey's last-wins is fine.
+ * exists that day, and a run when one exists on every day it covers. Of two
+ * untimed listings the longer run is kept, or its later days would be lost.
+ * Otherwise which listing of a session survives is arbitrary, so dedupeByKey's
+ * last-wins is fine.
  */
 export function dedupeEvents<
-	T extends { title: string; date: string; time?: string | null },
+	T extends {
+		title: string;
+		date: string;
+		time?: string | null;
+		through?: string;
+	},
 >(events: T[]): T[] {
-	const day = (e: T) => `${e.date}|${normalizeTitle(e.title)}`;
+	const day = (e: T, date = e.date) => `${date}|${normalizeTitle(e.title)}`;
 	const minutes = (e: T) => minutesOfDay(e.time ?? null);
-	const timedDays = new Set(events.filter((e) => minutes(e) !== null).map(day));
+	const timedDays = new Set(
+		events.filter((e) => minutes(e) !== null).map((e) => day(e)),
+	);
+	const timedThroughout = (e: T) => {
+		const end = e.through ?? e.date;
+		let date = e.date;
+		while (date <= end && timedDays.has(day(e, date)))
+			date = laDatePlusDays(date, 1);
+		return date > end;
+	};
+	const runEnds = new Map<string, string>();
+	for (const e of events) {
+		if (e.through && e.through > (runEnds.get(day(e)) ?? ""))
+			runEnds.set(day(e), e.through);
+	}
 	return dedupeByKey(
-		events.filter((e) => minutes(e) !== null || !timedDays.has(day(e))),
+		events.filter(
+			(e) =>
+				minutes(e) !== null ||
+				(e.through === runEnds.get(day(e)) && !timedThroughout(e)),
+		),
 		(e) => `${day(e)}|${minutes(e) ?? ""}`,
 	);
 }
@@ -275,26 +300,33 @@ export function dedupeEvents<
  * files a week-long food drive as seven rows, which crowds the list the script
  * picks from. Timed listings are left alone: each night of a play has its own
  * start time, and the listing for that night is what a turn cites.
+ *
+ * `listings` is the calendar `events` was drawn from, before any row was folded.
+ * The end date comes from there: a holiday closure absorbs days out of the
+ * middle of a break, which would otherwise cut the run short.
  */
-export function mergeAllDayRuns(events: PodcastEvent[]): PodcastEvent[] {
-	const out: PodcastEvent[] = [];
-	const runs = new Map<string, PodcastEvent>();
-	for (const e of events) {
-		if (e.time !== "all day") {
-			out.push(e);
-			continue;
+export function mergeAllDayRuns(
+	events: PodcastEvent[],
+	listings: Pick<PodcastEvent, "title" | "date" | "venue">[] = events,
+): PodcastEvent[] {
+	const key = (e: Pick<PodcastEvent, "title" | "venue">, date: string) =>
+		`${normalizeTitle(e.title)}|${e.venue ?? ""}|${date}`;
+	const listed = new Set(listings.map((e) => key(e, e.date)));
+	const covered = new Set<string>();
+	return events.flatMap((e) => {
+		if (e.time !== "all day") return [e];
+		if (covered.has(key(e, e.date))) return [];
+		let last = e.date;
+		for (
+			let day = e.date;
+			listed.has(key(e, day));
+			day = laDatePlusDays(day, 1)
+		) {
+			covered.add(key(e, day));
+			last = day;
 		}
-		const key = `${normalizeTitle(e.title)}|${e.venue ?? ""}`;
-		const run = runs.get(key);
-		if (run && laDatePlusDays(run.through ?? run.date, 1) === e.date) {
-			run.through = e.date;
-			continue;
-		}
-		const start = { ...e };
-		runs.set(key, start);
-		out.push(start);
-	}
-	return out;
+		return [last === e.date ? e : { ...e, through: last }];
+	});
 }
 
 /**
@@ -335,17 +367,18 @@ function minutesOfDay(time: string | null): number | null {
  * episode assembled at 12:30 PM is over before anyone hears it. W39 carried
  * exactly that. A same-day event with no parseable clock time ("all day", or a
  * listing with no time at all) stays: it may well still be running.
+ *
+ * Only today's listings are judged. Earlier days are cut before runs are
+ * merged, because a run's date is the day it started.
  */
-function stillAhead(events: BriefEventAhead[], now: Date): BriefEventAhead[] {
+function stillAhead(events: PodcastEvent[], now: Date): PodcastEvent[] {
 	const today = localMeetingDate(now.toISOString());
-	if (today === null) return events;
 	// Same clock and the same "6:00 PM" spelling the listings themselves carry,
 	// so one parser reads both. laTimeOf returns null at exactly midnight, which
 	// is minute zero — every listing is still ahead of it.
 	const nowMinutes = minutesOfDay(laTimeOf(now.toISOString())) ?? 0;
 	return events.filter((e) => {
-		if (e.date < today) return false;
-		if (e.date > today) return true;
+		if (e.date !== today) return true;
 		const start = minutesOfDay(e.time);
 		return start === null || start >= nowMinutes;
 	});
@@ -414,19 +447,25 @@ export function podcastInputs(
 	}).filter((row) => !heldForReview(row));
 	const standing = standingProgramTitles(calendar, mondayDate);
 	const weekEnd = laDatePlusDays(mondayDate, 6);
-	const events = mergeAllDayRuns(
-		stillAhead(
-			dedupeEvents(
-				railEntries(
-					selectUpcomingEvents(
-						calendar,
-						pacificDay(laDatePlusDays(mondayDate, -1)),
-					),
-					(url) => url,
-				).filter((e) => !standing.has(normalizeTitle(e.title))),
+	const upcoming = selectUpcomingEvents(
+		calendar,
+		pacificDay(laDatePlusDays(mondayDate, -1)),
+	);
+	const today = localMeetingDate(now.toISOString()) ?? "";
+	// Runs are merged before the dedupe, which ignores the venue: the other way
+	// round, another school's same-title listing would take a day out of a run.
+	// The clock comes last, so a listing that has already started still replaces
+	// its all-day duplicate.
+	const events = stillAhead(
+		dedupeEvents(
+			mergeAllDayRuns(
+				railEntries(upcoming, (url) => url).filter(
+					(e) => e.date >= today && !standing.has(normalizeTitle(e.title)),
+				),
+				upcoming.filter((e) => e.timeLabel === "all day"),
 			),
-			now,
 		),
+		now,
 	).filter((e) => e.date <= weekEnd);
 
 	return { posts, events };

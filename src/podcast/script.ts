@@ -238,10 +238,44 @@ const PAST_MEETING_RE =
 const PUBLIC_MEETING_RE =
 	/\b(?:city council|commission|committee|board of (?:education|directors))\b/i;
 
-export function requiredMeetings(events: PodcastEvent[]): PodcastEvent[] {
+function requiredMeetings(events: PodcastEvent[]): PodcastEvent[] {
 	return events.filter(
 		(e) => PUBLIC_MEETING_RE.test(e.title) && !/\bcancell?ed\b/i.test(e.title),
 	);
+}
+
+/** The words that tell one meeting from another: "audit", "facilities". */
+function meetingWords(title: string): string[] {
+	return (title.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(
+		(w) => !/^(?:and|of|the|regular|special|meeting)$/.test(w),
+	);
+}
+
+/**
+ * Required meetings no "Week ahead" turn covers. The citation settles it when
+ * the URL is the meeting's own. A calendar row with no link of its own carries
+ * the site's homepage instead, so there each meeting needs a separate turn that
+ * also names it.
+ *
+ * ponytail: by name only, so two turns about one session pass for two sessions
+ * at a shared URL. No meeting scraped so far shares one; compare dates and times
+ * if that changes.
+ */
+function uncoveredMeetings(
+	turns: PodcastTurn[],
+	events: PodcastEvent[],
+): PodcastEvent[] {
+	const free = new Set(turns.filter((t) => t.section === "Week ahead"));
+	return requiredMeetings(events).filter((e) => {
+		const shared = events.filter((o) => o.url === e.url).length > 1;
+		const turn = [...free].find((t) => {
+			if (!t.urls.includes(e.url)) return false;
+			const spoken = new Set(meetingWords(t.text));
+			return !shared || meetingWords(e.title).every((w) => spoken.has(w));
+		});
+		if (turn) free.delete(turn);
+		return !turn;
+	});
 }
 
 /**
@@ -355,11 +389,7 @@ export function podcastChecks(
 		});
 	}
 
-	const aheadUrls = new Set(
-		turns.filter((t) => t.section === "Week ahead").flatMap((t) => t.urls),
-	);
-	for (const e of requiredMeetings(events)) {
-		if (aheadUrls.has(e.url)) continue;
+	for (const e of uncoveredMeetings(turns, events)) {
 		failures.push({
 			gate: "markup",
 			detail:
