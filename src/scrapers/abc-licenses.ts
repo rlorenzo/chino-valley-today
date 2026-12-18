@@ -68,6 +68,23 @@ const TARGET_CITIES = new Set(["CHINO", "CHINO HILLS"]);
 // day of licence activity under the previous day and mint different item
 // identities for it. The report names a day; the machine's zone is not
 // information about that day.
+// A daily report more than a week old means we are not seeing today's page
+// (a cache or a frozen copy), so fail loudly: a silent pass reads as "no Chino
+// licenses" and hid exactly that for four months.
+const MAX_REPORT_AGE_DAYS = 7;
+export function freshReportDate(text: string, now = new Date()): string | null {
+	const date = parseReportDate(text);
+	if (
+		date &&
+		now.getTime() - Date.parse(date) > MAX_REPORT_AGE_DAYS * 86_400_000
+	) {
+		throw new Error(
+			`ABC report date ${date} is over ${MAX_REPORT_AGE_DAYS} days old`,
+		);
+	}
+	return date;
+}
+
 function parseReportDate(text: string): string | null {
 	const cleaned = text.replace(/^Report Date:\s*/i, "").trim();
 	const d = new Date(cleaned);
@@ -223,11 +240,15 @@ async function ingestNewApplications(
 ): Promise<{ matched: number; total: number }> {
 	const doc = await ctx.fetchDocument(NEW_APPLICATIONS_URL, {
 		docType: "license_report",
+		// abc.ca.gov sends Last-Modified: Wed, 04 Nov 2020 on these pages every
+		// day, so a conditional GET got 304 and replayed the 2026-08-12 report
+		// until 2026-12-18.
+		noRevalidate: true,
 		title: `ABC new applications ${runDateIso()}`,
 	});
 	const $ = cheerio.load(doc.body.toString("utf8"));
 	const rptDateText = $("#rptdate").text();
-	const reportDate = parseReportDate(rptDateText);
+	const reportDate = freshReportDate(rptDateText);
 	ctx.note(
 		`new-applications report page rptdate text: "${rptDateText.trim()}" -> parsed ${reportDate ?? "UNPARSEABLE (see note below)"}.`,
 	);
@@ -303,11 +324,15 @@ async function ingestStatusChanges(
 ): Promise<{ matched: number; total: number }> {
 	const doc = await ctx.fetchDocument(STATUS_CHANGES_URL, {
 		docType: "license_report",
+		// abc.ca.gov sends Last-Modified: Wed, 04 Nov 2020 on these pages every
+		// day, so a conditional GET got 304 and replayed the 2026-08-12 report
+		// until 2026-12-18.
+		noRevalidate: true,
 		title: `ABC status changes ${runDateIso()}`,
 	});
 	const $ = cheerio.load(doc.body.toString("utf8"));
 	const rptDateText = $("#rptdate").text();
-	const reportDate = parseReportDate(rptDateText);
+	const reportDate = freshReportDate(rptDateText);
 	ctx.note(
 		`status-changes report page rptdate text: "${rptDateText.trim()}" -> parsed ${reportDate ?? "UNPARSEABLE (see note below)"}.`,
 	);
