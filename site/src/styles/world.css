@@ -660,6 +660,20 @@ img {
 	margin: 0 0 0.5rem;
 }
 
+.footer .footer__sponsor {
+	display: inline-block;
+	padding: 0.45rem 0.9rem;
+	background: var(--placard);
+	color: var(--stencil);
+	font-weight: 700;
+	text-decoration: none;
+	border-radius: 999px;
+}
+
+.footer .footer__sponsor:hover {
+	text-decoration: underline;
+}
+
 .footer ul {
 	list-style: none;
 	margin: 0;

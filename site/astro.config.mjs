@@ -18,6 +18,9 @@ const SITE_ORIGIN = process.env.CVT_SITE_ORIGIN ?? "https://chinovalley.today";
 export default defineConfig({
 	site: SITE_ORIGIN,
 	trailingSlash: "always",
+	// Astro's compression drops a line break between a word and an inline
+	// element, so "the\n<a>" rendered as "the<a>" (no space) site-wide.
+	compressHTML: false,
 	build: {
 		// Static output rsynced to the droplet at publish (PLAN.md Phase 2).
 		format: "directory",
