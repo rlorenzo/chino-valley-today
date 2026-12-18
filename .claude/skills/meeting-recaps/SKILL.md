@@ -95,6 +95,10 @@ A target's recap slug is `<date>-<bodyName lowercased, non-alphanumerics -> '-'>
 **candidate** when all of these hold:
 
 - no post with that slug exists, in any status. `rejected` counts: someone decided.
+  A published recap is final: `npm run recap` skips its slug, and EDITORIAL.md
+  allows only visible corrections. Before saying one is missing an agenda or
+  minutes, read its `sources:` list. The target counts can be wrong (a body-name
+  mismatch once showed 0 minutes for a meeting whose recap cites them).
 - it has a record of what happened: `transcriptSegments > 0`, `votes > 0`, or
   `minutesItems > 0`. Agenda-only targets say only what was scheduled, so
   skip them and say so.
