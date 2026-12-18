@@ -15,8 +15,146 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: typecheck · lint · test
+  # Each checker runs only when a PR touches a file it reads, per
+  # scripts/check-scope.sh (shared with the git hooks). Pushes to main run
+  # everything: Deploy waits on this workflow there, and a post-merge full pass
+  # is the backstop for a pattern that misses an input. A change under .github/
+  # or to the scope script also runs everything, so it is exercised by its own PR.
+  changes:
+    name: changed files
+    runs-on: ubuntu-latest
+    outputs:
+      typecheck: ${{ steps.f.outputs.typecheck }}
+      lint: ${{ steps.f.outputs.lint }}
+      markdown: ${{ steps.f.outputs.markdown }}
+      shell: ${{ steps.f.outputs.shell }}
+      unit: ${{ steps.f.outputs.unit }}
+      site: ${{ steps.f.outputs.site }}
+      integration: ${{ steps.f.outputs.integration }}
+      fallow: ${{ steps.f.outputs.fallow }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - id: f
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          all=$(printf '%s\n' typecheck lint markdown shell unit site integration fallow)
+          if [ -z "$BASE" ]; then
+            scope=$all
+          else
+            files=$(git diff --name-only "$BASE"...HEAD)
+            printf '%s\n' "$files"
+            if grep -qE '^\.github/|^scripts/check-scope\.sh$' <<<"$files"; then
+              scope=$all
+            else
+              scope=$(bash scripts/check-scope.sh <<<"$files")
+            fi
+          fi
+          for c in $all; do
+            if grep -qx "$c" <<<"$scope"; then v=true; else v=false; fi
+            echo "$c=$v" >> "$GITHUB_OUTPUT"
+          done
+
+  typecheck:
+    needs: changes
+    if: needs.changes.outputs.typecheck == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - run: npm run typecheck
+
+  lint:
+    name: lint and format
+    needs: changes
+    if: needs.changes.outputs.lint == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      # Non-writing: fails if anything is unformatted or violates a lint rule,
+      # rather than quietly reformatting in CI.
+      - run: npm run lint
+
+  # Biome has no markdown parser, and this repo is documentation-heavy: the
+  # per-source dossiers in reports/notes are the record of how each scraper
+  # was built. Config-driven (.markdownlint-cli2.jsonc), which is also where
+  # content/published is excluded — those are pipeline output and EDITORIAL.md
+  # forbids editing a published post for style.
+  markdown:
+    name: markdown lint
+    needs: changes
+    if: needs.changes.outputs.markdown == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - run: npm run lint:md
+
+  # shellcheck ships in the ubuntu-latest runner image, so there is nothing
+  # to install. Unconditional here, unlike the pre-commit hook, which skips
+  # it when a contributor has not installed it locally.
+  shell:
+    name: shellcheck
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - run: npm run lint:sh
+
+  unit:
+    name: unit tests
+    needs: changes
+    if: needs.changes.outputs.unit == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - run: npm run coverage
+
+  site:
+    name: site tests
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      # The site has its own package.json and lockfile, and the host builds it
+      # with `npm ci`, which refuses a lockfile out of sync with package.json.
+      # Nothing else installs it, so PR #159 merged with mismatched pins and
+      # the next morning's brief build failed on the droplet.
+      - run: npm ci
+      - run: node --test "src/**/*.test.mjs"
+
+  # Separate from unit tests because `npm run coverage` globs only
+  # "src/**/*.test.ts" and "scripts/**/*.test.ts" — neither matches
+  # tests/integration/*.test.sh, so those suites were invoked by nothing
+  # and PR #33 could invert what run-brief-retry.test.sh asserts while CI
+  # stayed green.
+  # They shell out to node, git, cmp, mktemp and a stubbed systemctl, and
+  # check-unit-drift builds a throwaway git repo, so this proves they hold
+  # on the runner and not just on a developer's machine.
+  integration:
+    name: integration tests
+    needs: changes
+    if: needs.changes.outputs.integration == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - run: npm run test:integration
+
+  fallow:
+    needs: changes
+    if: needs.changes.outputs.fallow == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -24,82 +162,7 @@ jobs:
           # fallow's health analysis reads git history for churn/hotspot signals;
           # the default shallow clone would leave it with a single commit.
           fetch-depth: 0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          # Must stay >=24: package.json engines requires it, the tests are run by
-          # node --test, and the .ts sources are executed via native type-stripping.
-          node-version: 24
-          cache: npm
-
-      # `npm ci` runs the "prepare" script, which only sets git config
-      # core.hooksPath — harmless on a runner, and it keeps install identical
-      # to a developer machine.
-      - run: npm ci
-
-      # The site has its own package.json and lockfile, and the host builds it
-      # with `npm ci`, which refuses a lockfile out of sync with package.json.
-      # Nothing here installed it, so PR #159 merged with mismatched pins and
-      # the next morning's brief build failed on the droplet.
-      - name: Install site dependencies
-        run: npm ci
-        working-directory: site
-
-      - name: Site tests
-        run: node --test "src/**/*.test.mjs"
-        working-directory: site
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Lint and format check
-        # Non-writing: fails if anything is unformatted or violates a lint rule,
-        # rather than quietly reformatting in CI.
-        run: npm run lint
-
-      # Biome has no markdown parser, and this repo is documentation-heavy: the
-      # per-source dossiers in reports/notes are the record of how each scraper
-      # was built. Config-driven (.markdownlint-cli2.jsonc), which is also where
-      # content/published is excluded — those are pipeline output and EDITORIAL.md
-      # forbids editing a published post for style.
-      - name: Lint markdown
-        run: npm run lint:md
-
-      # shellcheck ships in the ubuntu-latest runner image, so there is nothing
-      # to install. Unconditional here, unlike the pre-commit hook, which skips
-      # it when a contributor has not installed it locally.
-      - name: Lint shell
-        run: npm run lint:sh
-
-      - name: Test with coverage
-        run: npm run coverage
-
-      # Separate from the step above because `npm run coverage` globs only
-      # "src/**/*.test.ts" and "scripts/**/*.test.ts" — neither matches
-      # tests/integration/*.test.sh, so those suites were invoked by nothing
-      # and PR #33 could invert what run-brief-retry.test.sh asserts while CI
-      # stayed green.
-      # They shell out to node, git, cmp, mktemp and a stubbed systemctl, and
-      # check-unit-drift builds a throwaway git repo, so this proves they hold
-      # on the runner and not just on a developer's machine.
-      - name: Integration tests (shell)
-        run: npm run test:integration
-
-  analyze:
-    name: fallow
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: npm
-
-      - run: npm ci
-
+      - uses: ./.github/actions/setup
       # Blocking: an unreachable file, an unused export, or an undeclared
       # dependency is a concrete defect. This is what caught `domhandler` being
       # imported without being declared in package.json.

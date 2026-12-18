@@ -1,0 +1,17 @@
+name: Setup
+description: Node 24 and the root dependencies, shared by every CI job.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        # Must stay >=24: package.json engines requires it, the tests are run by
+        # node --test, and the .ts sources are executed via native type-stripping.
+        node-version: 24
+        cache: npm
+
+    # `npm ci` runs the "prepare" script, which only sets git config
+    # core.hooksPath — harmless on a runner, and it keeps install identical
+    # to a developer machine.
+    - run: npm ci
+      shell: bash
