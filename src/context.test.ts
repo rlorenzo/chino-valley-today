@@ -305,3 +305,50 @@ test("fetchDocument stripVolatile", async (t) => {
 		}
 	});
 });
+
+test("fetchDocument noRevalidate ignores a server's static Last-Modified", async (t) => {
+	// abc.ca.gov: Last-Modified never changes while the page does, and the
+	// server answers If-Modified-Since with 304, so a conditional GET replays
+	// the first copy ever stored.
+	const def: ScraperDef = {
+		key: "static-lm-test",
+		name: "static lm test",
+		baseUrl: "https://staticlm.example",
+		method: "html",
+		run: async () => {},
+	};
+	const fetchTwice = async (noRevalidate: boolean, key: string) => {
+		const db = openDb(dbPath);
+		const { ctx } = buildContext(db, { ...def, key });
+		let day = "day1";
+		const original = globalThis.fetch;
+		globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+			if (String(input).endsWith("/robots.txt")) return new Response(ALLOW_ALL);
+			const ims = new Headers(init?.headers).get("if-modified-since");
+			if (ims) return new Response(null, { status: 304 });
+			return new Response(`<p>${day}</p>`, {
+				headers: { "last-modified": "Wed, 04 Nov 2020 09:29:08 GMT" },
+			});
+		}) as typeof globalThis.fetch;
+		try {
+			const url = `https://staticlm.example/${key}`;
+			await ctx.fetchDocument(url, { docType: "listing", noRevalidate });
+			day = "day2";
+			const second = await ctx.fetchDocument(url, {
+				docType: "listing",
+				noRevalidate,
+			});
+			return second.body.toString("utf8");
+		} finally {
+			globalThis.fetch = original;
+			db.raw.close();
+		}
+	};
+
+	await t.test("a conditional GET replays the stale copy", async () => {
+		assert.equal(await fetchTwice(false, "with-revalidate"), "<p>day1</p>");
+	});
+	await t.test("noRevalidate fetches the current page", async () => {
+		assert.equal(await fetchTwice(true, "no-revalidate"), "<p>day2</p>");
+	});
+});

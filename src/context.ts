@@ -94,7 +94,9 @@ export function buildContext(
 		async fetchDocument(url, meta) {
 			// No conditional GET while recording: a 304 answers this machine's
 			// DB, and the machine replaying it may not hold that document.
-			const prev = recording() ? undefined : db.latestDocument(url);
+			// noRevalidate: the server's validators are static, so a 304 is a lie.
+			const prev =
+				recording() || meta.noRevalidate ? undefined : db.latestDocument(url);
 			// A jsonBody makes this a POST, and politeFetch drops the conditional
 			// headers in that case: a POST has no cached representation to
 			// revalidate. So the 304 branch below stays reachable only for GETs.

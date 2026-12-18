@@ -69,6 +69,10 @@ export interface ScraperContext {
 			// Asserts the POST body has no side effects, so a 5xx or a transport
 			// error may be retried. Omit it and the POST is tried exactly once.
 			bodyIsIdempotent?: boolean;
+			// Always fetch in full: send no If-None-Match/If-Modified-Since. For
+			// servers whose validators never change while the page does (a 304
+			// would replay the first copy ever fetched, forever).
+			noRevalidate?: boolean;
 			// Removes per-request noise before the body is hashed and archived.
 			//
 			// Documents are content-addressed, so a source that embeds a fresh
