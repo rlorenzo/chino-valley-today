@@ -1,0 +1,8 @@
+version: 2
+
+# Socket only reads dependency manifests, so a PR that changes none has nothing
+# for it to scan. Patterns are .gitignore-style: these match at any depth, which
+# covers both the root and site/ packages.
+triggerPaths:
+  - "package.json"
+  - "package-lock.json"

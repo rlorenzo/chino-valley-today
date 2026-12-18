@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fast gate on every commit: formatting/lint of the staged files, then a
-# whole-project typecheck. Both run in ~2s on this repo, which is the budget a
-# pre-commit hook gets before people start reaching for --no-verify.
+# whole-project typecheck, each only when the staged files include something it
+# reads (scripts/check-scope.sh, shared with CI). ~2s at most, which is the
+# budget a pre-commit hook gets before people start reaching for --no-verify.
 #
 # The heavier suite (tests + fallow analysis) runs in .githooks/pre-push.
 #
@@ -18,21 +19,18 @@ if git diff --cached --quiet --diff-filter=ACMR; then
   exit 0
 fi
 
-echo "pre-commit: biome (staged)"
-# --staged limits work to what is actually being committed; --no-errors-on-unmatched
-# keeps commits of only non-JS files (markdown, sql) from failing here.
-npx --no-install biome check --staged --no-errors-on-unmatched
-
-# Biome parses no markdown and no shell, so those get their own linters. Both
-# are cheap (~1.2s and ~0.1s for the whole repo), but they only run when a file
-# of that kind is actually staged — most commits here touch neither.
-#
-# Two variants on purpose: `$(...)` drops NUL bytes, so the -z form can only be
-# piped, never captured for an emptiness test.
-staged() { git diff --cached --name-only --diff-filter=ACMR -- "$@"; }
 staged_z() { git diff --cached --name-only --diff-filter=ACMR -z -- "$@"; }
+scope=$(git diff --cached --name-only --diff-filter=ACMR | bash scripts/check-scope.sh)
+needs() { grep -qx "$1" <<<"$scope"; }
 
-if [ -n "$(staged '*.md')" ]; then
+if needs lint; then
+  echo "pre-commit: biome (staged)"
+  # --staged limits work to what is actually being committed.
+  npx --no-install biome check --staged --no-errors-on-unmatched
+fi
+
+# Biome parses no markdown and no shell, so those get their own linters.
+if needs markdown; then
   echo "pre-commit: markdownlint"
   # No file arguments: the config owns both the globs and the ignore list
   # (content/published is generated and must not be style-edited), and passing
@@ -40,7 +38,7 @@ if [ -n "$(staged '*.md')" ]; then
   npx --no-install markdownlint-cli2
 fi
 
-if [ -n "$(staged '*.sh' '.githooks/*')" ]; then
+if needs shell; then
   if command -v shellcheck >/dev/null 2>&1; then
     echo "pre-commit: shellcheck"
     staged_z '*.sh' '.githooks/*' | xargs -0 shellcheck -x
@@ -51,8 +49,10 @@ if [ -n "$(staged '*.sh' '.githooks/*')" ]; then
   fi
 fi
 
-echo "pre-commit: typecheck"
-# Whole-project: a staged file can break types in a file that is not staged.
-npx --no-install tsc --noEmit
+if needs typecheck; then
+  echo "pre-commit: typecheck"
+  # Whole-project: a staged file can break types in a file that is not staged.
+  npx --no-install tsc --noEmit
+fi
 
 echo "pre-commit: ok"
