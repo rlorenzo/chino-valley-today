@@ -1,0 +1,15 @@
+---
+import { getCollection } from "astro:content";
+import RecordList from "../components/RecordList.astro";
+import Base from "../layouts/Base.astro";
+import { publishedOnly, recordOnly } from "../lib/record.ts";
+
+const record = recordOnly(publishedOnly(await getCollection("posts")));
+---
+
+<Base
+	title="The record — Chino Valley Today"
+	description="Every entry published, newest first. Every civic claim linked to the primary record."
+>
+	<RecordList posts={record} h1 />
+</Base>

@@ -1,0 +1,86 @@
+---
+// The record as one dense dated list. With `limit`, shows only the newest
+// entries and links to /record/, which lists all of them on one page: the
+// homepage stays short, and the whole record is still one scroll, never
+// paginated into pieces that hide how much of it there is.
+import type { Post } from "../lib/record.ts";
+import Entry from "./Entry.astro";
+
+interface Props {
+	posts: Post[];
+	limit?: number;
+	// The page's own title when the list is the whole page (/record/).
+	h1?: boolean;
+}
+
+const { posts, limit, h1 } = Astro.props;
+const Heading = h1 ? "h1" : "h2";
+const shown = limit ? posts.slice(0, limit) : posts;
+const total = `${posts.length} ${posts.length === 1 ? "entry" : "entries"}`;
+---
+
+<section class="shell record-section" aria-labelledby="record-heading">
+	<div class="record-head">
+		<Heading id="record-heading" class="mark">The record</Heading>
+		<p class="record-count mark">
+			{shown.length < posts.length ? `Latest ${shown.length} of ${total}` : total}
+		</p>
+	</div>
+
+	{
+		posts.length === 0 ? (
+			<p class="empty">
+				Nothing has been published yet. When a meeting is covered, it appears
+				here with its sources attached.
+			</p>
+		) : (
+			<ol class="record">
+				{shown.map((post) => (
+					<Entry post={post} />
+				))}
+			</ol>
+		)
+	}
+	{
+		shown.length < posts.length && (
+			<p class="record-more mark">
+				<a href="/record/">See the whole record: {total} &rarr;</a>
+			</p>
+		)
+	}
+</section>
+
+<style>
+	.record-section {
+		margin-top: 3.2rem;
+	}
+	.record-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 0.7rem;
+	}
+	.record-head :is(h1, h2) {
+		margin: 0;
+		font-size: 0.82rem;
+		letter-spacing: 0.14em;
+	}
+	.record-count {
+		margin: 0;
+		font-size: 0.72rem;
+		letter-spacing: 0.1em;
+		color: var(--muted);
+	}
+	.record-more {
+		margin: 1.2rem 0 0;
+		font-size: 0.82rem;
+		letter-spacing: 0.1em;
+	}
+	.empty {
+		border: 2px dashed var(--galv-edge);
+		padding: 2rem;
+		color: var(--muted);
+		text-align: center;
+	}
+</style>
