@@ -3,7 +3,7 @@ import { getCollection, render } from "astro:content";
 import Base from "../layouts/Base.astro";
 import CreatorVideoScript from "../components/CreatorVideoScript.astro";
 import CreatorVideos from "../components/CreatorVideos.astro";
-import Entry from "../components/Entry.astro";
+import RecordList from "../components/RecordList.astro";
 import {
 	TOPICS,
 	briefsOnly,
@@ -25,6 +25,8 @@ const briefs = briefsOnly(posts);
 const currentBrief = briefs[0] ?? null;
 const recentBriefs = briefs.slice(1, 8);
 const record = recordOnly(posts);
+// The homepage shows the newest entries; /record/ has all of them.
+const HOME_RECORD_LIMIT = 20;
 
 // Rendered only when a real brief exists. The build must never fake one:
 // until the assembler has shipped a brief, the index stays record-led.
@@ -272,29 +274,7 @@ const marks = TOPICS.map((t) => {
 		</div>
 	</section>
 
-	<section class="shell record-section" aria-labelledby="record-heading">
-		<div class="record-head">
-			<h2 id="record-heading" class="mark">The record</h2>
-			<p class="record-count mark">
-				{record.length} {record.length === 1 ? "entry" : "entries"}
-			</p>
-		</div>
-
-		{
-			record.length === 0 ? (
-				<p class="empty">
-					Nothing has been published yet. When a meeting is covered, it appears
-					here with its sources attached.
-				</p>
-			) : (
-				<ol class="record">
-					{record.map((post) => (
-						<Entry post={post} />
-					))}
-				</ol>
-			)
-		}
-	</section>
+	<RecordList posts={record} limit={HOME_RECORD_LIMIT} />
 </Base>
 
 <style>
@@ -520,33 +500,6 @@ const marks = TOPICS.map((t) => {
 		font-size: 0.82rem;
 		line-height: 1.4;
 		color: #cdd8ec;
-	}
-	.record-section {
-		margin-top: 3.2rem;
-	}
-	.record-head {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 1rem;
-		margin-bottom: 0.7rem;
-	}
-	.record-head h2 {
-		margin: 0;
-		font-size: 0.82rem;
-		letter-spacing: 0.14em;
-	}
-	.record-count {
-		margin: 0;
-		font-size: 0.72rem;
-		letter-spacing: 0.1em;
-		color: var(--muted);
-	}
-	.empty {
-		border: 2px dashed var(--galv-edge);
-		padding: 2rem;
-		color: var(--muted);
-		text-align: center;
 	}
 	.sr-only {
 		position: absolute;
