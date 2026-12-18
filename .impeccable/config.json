@@ -1,0 +1,6 @@
+{
+	"detector": {
+		"ignoreRules": [],
+		"ignoreFiles": ["data/raw/**"]
+	}
+}
