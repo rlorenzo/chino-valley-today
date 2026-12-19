@@ -65,7 +65,11 @@ function toBundleItem(r: RawItemRow): BundleItem {
 	}
 	return {
 		title: r.title,
-		body: r.body ? redactCaseCaptions(r.body) : r.body,
+		body: r.body
+			? r.item_type === "transcript_segment"
+				? redactStreetAddresses(redactCaseCaptions(r.body))
+				: redactCaseCaptions(r.body)
+			: r.body,
 		sourceUrl: r.source_url,
 		meta,
 		occurredAt: r.occurred_at,
@@ -81,6 +85,17 @@ function redactCaseCaptions(text: string): string {
 		/(name of case:)[^\n]*/gi,
 		"$1 [withheld: pending legal matter]",
 	);
+}
+
+// Public commenters often read their home address into the record. A recap
+// never needs one, so transcript text loses them before the writer sees it.
+// Agenda and minutes keep theirs: there an address is a project site.
+// ponytail: digits only; spelled-out house numbers ("twelve thirty") get through.
+const STREET_ADDRESS_RE =
+	/\b\d{2,6}\s+(?:[nsew]\.?\s+)?(?:[a-z]+\s+){1,3}(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|court|ct|way|boulevard|blvd|place|pl|circle|cir|parkway|pkwy|terrace|trail)\b\.?/gi;
+
+export function redactStreetAddresses(text: string): string {
+	return text.replace(STREET_ADDRESS_RE, "[address removed]");
 }
 
 // A section's sources in precedence order: the first key with items for the
