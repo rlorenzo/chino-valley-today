@@ -83,6 +83,31 @@ function redactCaseCaptions(text: string): string {
 	);
 }
 
+// Public commenters often read their home address into the record, so
+// transcript text loses street addresses before the writer sees it. An address
+// the meeting's agenda or minutes also carry is a project site and stays:
+// `official` is that text, matched on house number + first street word, since
+// captions spell "13250 central ave" where the agenda has "13250 Central Avenue".
+// ponytail: digits only; spelled-out house numbers ("twelve thirty") get through.
+const STREET_ADDRESS_RE =
+	/\b(\d{2,6})\s+(?:[nsew]\.?\s+)?([a-z]+)\s+(?:[a-z]+\s+){0,2}(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|court|ct|way|boulevard|blvd|place|pl|circle|cir|parkway|pkwy|terrace|trail)\b\.?/gi;
+
+export function redactStreetAddresses(text: string, official = ""): string {
+	let allowed: Set<string> | undefined;
+	return text.replace(STREET_ADDRESS_RE, (match, num: string, word: string) => {
+		// Per line, so "Resolution 5521\nWalnut Avenue ..." is not an address.
+		allowed ??= new Set(
+			official
+				.split("\n")
+				.flatMap((line) => Array.from(line.matchAll(STREET_ADDRESS_RE)))
+				.map((m) => `${m[1]} ${m[2]}`.toLowerCase()),
+		);
+		return allowed.has(`${num} ${word}`.toLowerCase())
+			? match
+			: "[address removed]";
+	});
+}
+
 // A section's sources in precedence order: the first key with items for the
 // date supplies all of them, so a fallback source never doubles the primary.
 type Slot = { keys: string[]; type: string } | null;
@@ -248,7 +273,15 @@ export function assembleBundle(
 	const agendaItems = itemsFor(db, shape.agenda, isoDate, body);
 	const votes = itemsFor(db, shape.votes, isoDate, body);
 	const minutesItems = itemsFor(db, shape.minutes, isoDate, body);
-	const transcriptSegments = itemsFor(db, shape.transcript, isoDate, body);
+	const official = [...agendaItems, ...minutesItems]
+		.map((it) => `${it.title ?? ""}\n${it.body ?? ""}`)
+		.join("\n");
+	const transcriptSegments = itemsFor(db, shape.transcript, isoDate, body).map(
+		(it) => ({
+			...it,
+			body: it.body && redactStreetAddresses(it.body, official),
+		}),
+	);
 	if (
 		agendaItems.length === 0 &&
 		minutesItems.length === 0 &&

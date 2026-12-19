@@ -100,6 +100,15 @@ const chapters = post.data.chapters ?? [];
 		<div class="prose">
 			<Content />
 		</div>
+		{
+			post.data.post_type === "meeting_recap" && (
+				<p class="provisional">
+					Votes and outcomes are as recorded when this was written. The
+					official record is the meeting&rsquo;s minutes, once the body
+					approves them at a later meeting.
+				</p>
+			)
+		}
 		{(post.data.creator_videos?.length ?? 0) > 0 && <CreatorVideoScript />}
 
 		{/*
@@ -287,6 +296,12 @@ const chapters = post.data.chapters ?? [];
 
 	.body {
 		padding-block: 2.4rem 1rem;
+	}
+
+	.provisional {
+		margin: 2rem 0 0;
+		font-size: 0.92rem;
+		color: var(--muted);
 	}
 
 	.inspection {
