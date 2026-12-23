@@ -404,7 +404,7 @@ export function podcastChecks(
 	if (words < minWords || words > WORDS_MAX) {
 		failures.push({
 			gate: "markup",
-			detail: `spoken length is ${words} words; the episode must be between ${minWords} and ${WORDS_MAX} (target ${WORDS_TARGET_MIN}-${WORDS_TARGET_MAX})`,
+			detail: `spoken length is ${words} words; the episode must be between ${minWords} and ${WORDS_MAX}`,
 		});
 	}
 	return failures;
@@ -632,12 +632,11 @@ export function podcastRepairGuidance(minWords = WORDS_MIN): string {
 		'If a failure names the sections, fix the headings to exactly "## Last week", "## Week ahead" in that order — there is no opening section to write. ' +
 		"If a failure says a turn cites a preview and speaks in the past tense, rewrite that turn to say only what was scheduled, or delete it. " +
 		'If a failure says a public meeting is left out, add one turn for it under "## Week ahead" using only the title, date, time, place and URL the failure gives, and drop another event if that makes more than 10. ' +
+		`If a failure gives a word count, cut or expand turns to land between ${minWords} and ${WORDS_MAX} spoken words without adding any fact that is not already in the draft. ` +
 		(minWords < WORDS_MIN
-			? `If a failure gives a word count, cut or expand turns to land between ${minWords} and ${WORDS_MAX} spoken words without adding any fact that is not already in the draft. ` +
-				"This week's material is thin and a short episode is the correct outcome: fixing an unrelated failure must never become an excuse to say more than the " +
+			? "This week's material is thin and a short episode is the correct outcome: fixing an unrelated failure must never become an excuse to say more than the " +
 				"sources support. "
-			: `If a failure gives a word count, cut or expand turns to land between ${WORDS_TARGET_MIN} and ${WORDS_TARGET_MAX} spoken words without adding any fact that is not already in the draft. ` +
-				`Removing a claim must never take the episode below ${WORDS_MIN} spoken words: if dropping one would, say more about the stories already in the draft — every ` +
+			: `Removing a claim must never take the episode below ${WORDS_MIN} spoken words: if dropping one would, say more about the stories already in the draft — every ` +
 				"listing carries a date, a time and a place that the script can state in full — rather than returning a short episode. A repair that fixes the named " +
 				"failure and lands under the floor has failed. ")
 	);

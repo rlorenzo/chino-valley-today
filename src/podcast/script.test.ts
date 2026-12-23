@@ -384,6 +384,10 @@ describe("thin-week prompts", () => {
 		assert.match(podcastSystem(), /Aim for 900 to 1100/);
 		assert.match(podcastSystem(), /at least 600 words and at most 1300/);
 		assert.match(podcastRepairGuidance(), /below 600 spoken words/);
+		assert.match(podcastRepairGuidance(), /between 600 and 1300 spoken words/);
+		// A repair is sent the failure's text too, so neither may name the target.
+		assert.doesNotMatch(podcastRepairGuidance(), /900|1100/);
+		assert.doesNotMatch(podcastChecks(validDraft(10))[0].detail, /900|1100/);
 	});
 });
 
