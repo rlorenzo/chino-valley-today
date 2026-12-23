@@ -381,7 +381,8 @@ describe("thin-week prompts", () => {
 	});
 
 	test("a full week keeps the target and the 600-word floor", () => {
-		assert.match(podcastSystem(), /900 to 1100 words/);
+		assert.match(podcastSystem(), /Aim for 900 to 1100/);
+		assert.match(podcastSystem(), /at least 600 words and at most 1300/);
 		assert.match(podcastRepairGuidance(), /below 600 spoken words/);
 	});
 });

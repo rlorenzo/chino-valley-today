@@ -202,6 +202,8 @@ function wordCount(s: string): number {
 // Spoken length. The gate below enforces the hard bounds; the prompt and the
 // repair guidance quote the same numbers, so they are written once here and
 // interpolated rather than restated in prose that can drift from the check.
+// The target is soft in the prompt: a reasoning generator told to hit a target
+// the sources cannot fill keeps redrafting until it runs out of tokens.
 export const WORDS_MIN = 600;
 const WORDS_MAX = 1300;
 const WORDS_TARGET_MIN = 900;
@@ -555,7 +557,7 @@ FORMAT — follow exactly; a script that breaks any of these rules is discarded.
 - ${
 		minWords < WORDS_MIN
 			? `This week is thin. Total spoken length across the two sections: at least ${minWords} words and at most ${WORDS_MAX}. Say what the sources support and stop; there is no target to reach and padding is worse than a short episode.`
-			: `Total spoken length across the two sections: ${WORDS_TARGET_MIN} to ${WORDS_TARGET_MAX} words.`
+			: `Total spoken length across the two sections: at least ${WORDS_MIN} words and at most ${WORDS_MAX}. Aim for ${WORDS_TARGET_MIN} to ${WORDS_TARGET_MAX} when the sources carry that much; when they do not, say what they support and stop. A shorter episode is fine; padding is not.`
 	}
 - Last week: the week's published stories. Week ahead: the coming week's scheduled events. Say each fact ONCE — a fact stated in one section must not be restated in the other.
 - Week ahead carries AT MOST 10 events, and fewer is fine. The list you are given is already stripped of the programs that run every week, so what is left is the choice: pick the ones a listener would change their plans for, and drop the rest without mentioning them.
