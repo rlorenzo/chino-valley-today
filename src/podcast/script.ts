@@ -202,6 +202,8 @@ function wordCount(s: string): number {
 // Spoken length. The gate below enforces the hard bounds; the prompt and the
 // repair guidance quote the same numbers, so they are written once here and
 // interpolated rather than restated in prose that can drift from the check.
+// The target is soft in the prompt: a reasoning generator told to hit a target
+// the sources cannot fill keeps redrafting until it runs out of tokens.
 export const WORDS_MIN = 600;
 const WORDS_MAX = 1300;
 const WORDS_TARGET_MIN = 900;
@@ -402,7 +404,7 @@ export function podcastChecks(
 	if (words < minWords || words > WORDS_MAX) {
 		failures.push({
 			gate: "markup",
-			detail: `spoken length is ${words} words; the episode must be between ${minWords} and ${WORDS_MAX} (target ${WORDS_TARGET_MIN}-${WORDS_TARGET_MAX})`,
+			detail: `spoken length is ${words} words; the episode must be between ${minWords} and ${WORDS_MAX}`,
 		});
 	}
 	return failures;
@@ -555,7 +557,7 @@ FORMAT — follow exactly; a script that breaks any of these rules is discarded.
 - ${
 		minWords < WORDS_MIN
 			? `This week is thin. Total spoken length across the two sections: at least ${minWords} words and at most ${WORDS_MAX}. Say what the sources support and stop; there is no target to reach and padding is worse than a short episode.`
-			: `Total spoken length across the two sections: ${WORDS_TARGET_MIN} to ${WORDS_TARGET_MAX} words.`
+			: `Total spoken length across the two sections: at least ${WORDS_MIN} words and at most ${WORDS_MAX}. Aim for ${WORDS_TARGET_MIN} to ${WORDS_TARGET_MAX} when the sources carry that much; when they do not, say what they support and stop. A shorter episode is fine; padding is not.`
 	}
 - Last week: the week's published stories. Week ahead: the coming week's scheduled events. Say each fact ONCE — a fact stated in one section must not be restated in the other.
 - Week ahead carries AT MOST 10 events, and fewer is fine. The list you are given is already stripped of the programs that run every week, so what is left is the choice: pick the ones a listener would change their plans for, and drop the rest without mentioning them.
@@ -630,12 +632,11 @@ export function podcastRepairGuidance(minWords = WORDS_MIN): string {
 		'If a failure names the sections, fix the headings to exactly "## Last week", "## Week ahead" in that order — there is no opening section to write. ' +
 		"If a failure says a turn cites a preview and speaks in the past tense, rewrite that turn to say only what was scheduled, or delete it. " +
 		'If a failure says a public meeting is left out, add one turn for it under "## Week ahead" using only the title, date, time, place and URL the failure gives, and drop another event if that makes more than 10. ' +
+		`If a failure gives a word count, cut or expand turns to land between ${minWords} and ${WORDS_MAX} spoken words without adding any fact that is not already in the draft. ` +
 		(minWords < WORDS_MIN
-			? `If a failure gives a word count, cut or expand turns to land between ${minWords} and ${WORDS_MAX} spoken words without adding any fact that is not already in the draft. ` +
-				"This week's material is thin and a short episode is the correct outcome: fixing an unrelated failure must never become an excuse to say more than the " +
+			? "This week's material is thin and a short episode is the correct outcome: fixing an unrelated failure must never become an excuse to say more than the " +
 				"sources support. "
-			: `If a failure gives a word count, cut or expand turns to land between ${WORDS_TARGET_MIN} and ${WORDS_TARGET_MAX} spoken words without adding any fact that is not already in the draft. ` +
-				`Removing a claim must never take the episode below ${WORDS_MIN} spoken words: if dropping one would, say more about the stories already in the draft — every ` +
+			: `Removing a claim must never take the episode below ${WORDS_MIN} spoken words: if dropping one would, say more about the stories already in the draft — every ` +
 				"listing carries a date, a time and a place that the script can state in full — rather than returning a short episode. A repair that fixes the named " +
 				"failure and lands under the floor has failed. ")
 	);
