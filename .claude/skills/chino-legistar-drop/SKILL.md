@@ -1,21 +1,32 @@
 ---
 name: chino-legistar-drop
-description: Stage hand-saved City of Chino agendas and minutes (PDFs downloaded from chino.legistar.com) into the pipeline while the Legistar Web API is unavailable - find the downloads, identify body and date from the text, rename to the drop name, test-parse, ship to the droplet, and ingest. Use when asked to ingest Chino agendas or minutes, or when the meeting-recaps pass shows a Chino meeting with only a transcript.
+description: Download (via Claude in Chrome) or stage hand-saved City of Chino agendas and minutes (PDFs from chino.legistar.com) into the pipeline, since there is no Legistar Web API access - find the downloads, identify body and date from the text, rename to the drop name, test-parse, ship to the droplet, and ingest. Use when asked to ingest Chino agendas or minutes, or when the meeting-recaps pass shows a Chino meeting with only a transcript.
 ---
 
 # Chino agendas and minutes: stage and ingest
 
-`chino-legistar` reads the Legistar Web API. While that API is unavailable,
-Rex saves a meeting's agenda or minutes PDF from chino.legistar.com in his own
-browser, and this skill carries the file the rest of the way:
+`chino-legistar` reads the Legistar Web API, which refuses non-browser
+clients, and the City has no automated access to offer. So a meeting's agenda
+or minutes PDF is downloaded from chino.legistar.com in a browser, and this
+skill carries the file the rest of the way:
 `src/scrapers/chino-legistar-drop.ts` ingests it from a drop directory.
 
-## The one thing this skill does not do
+## How to download
 
-**Never fetch from `*.legistar.com` with a script, and never drive Chrome
-there.** Legistar screens out automated clients on purpose, and the fix is
-access from the City, not a way around the screen. Rex downloads; Claude only
-handles files already on disk.
+Rex may save the PDFs himself, or Claude may download them by driving his
+Chrome (Claude in Chrome): at human pace, one document at a time, only the
+meetings the recap pass needs. On https://chino.legistar.com/Calendar.aspx,
+set the date range (for example "Last Month"), click **Search Calendar**, and
+take the Agenda or Minutes link from the meeting's row. Save each as a Blob
+download into `~/Downloads`, after checking it starts with `%PDF-`.
+
+**Never fetch from `*.legistar.com` with a script** (curl, fetch, the
+pipeline), and never work around a block page or bot check in Chrome. If one
+appears, stop and hand the download back to Rex.
+
+Some minutes are scans with no text layer, and the drop parser reads text
+only. If `inspect-chino-drop.ts` shows nothing but page markers, run
+`ocrmypdf` on the file before staging it.
 
 ## What to download
 

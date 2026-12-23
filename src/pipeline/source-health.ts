@@ -41,7 +41,7 @@ export const MANUAL_PULL_GRACE_DAYS: Record<string, number> = {
 // failures for as long as it stands.
 export const PAUSED_SOURCES: Record<string, string> = {
 	"chino-legistar":
-		"Legistar refuses non-browser clients (HTTP 403); waiting on a Web API token from the City. Hand-saved agendas and minutes cover the gap.",
+		"Legistar refuses non-browser clients (HTTP 403) and the City offers no API access. Agendas and minutes downloaded in a browser cover the gap.",
 };
 
 // run-one.ts records a ToS-held source as a failed run with this prefix.
