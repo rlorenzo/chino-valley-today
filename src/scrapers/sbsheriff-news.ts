@@ -172,7 +172,38 @@ function parseCoronerItems($: cheerio.CheerioAPI): CoronerItem[] {
 	return items;
 }
 
+/**
+ * Removes what the county's WordPress theme and page cache regenerate on every
+ * render: random submenu ids, the cached copy's mobile body class, asset
+ * cache-busters and the W3 Total Cache timestamp. None of it describes a
+ * release, and any of it makes an unchanged page hash as a new document.
+ */
+export function stripRenderNoise(body: Buffer): Buffer {
+	// Numbered in page order, so each toggle still points at its own submenu.
+	const menus = new Map<string, number>();
+	return Buffer.from(
+		body
+			.toString("utf8")
+			.replace(/nav-group-[0-9a-f]+/g, (id) => {
+				if (!menus.has(id)) menus.set(id, menus.size + 1);
+				return `nav-group-${menus.get(id)}`;
+			})
+			.replace(/ bolt-is-mobile\b/g, "")
+			.replace(/\?ver=[\w.]+/g, "")
+			.replace(/^Served from: .* by W3 Total Cache/gm, ""),
+		"utf8",
+	);
+}
+
 async function run(ctx: ScraperContext): Promise<void> {
+	// For pages that only inform a run note. No item cites them, so they are not
+	// archived; a failure still fails the run, as fetchDocument would.
+	const fetchPage = async (url: string): Promise<cheerio.CheerioAPI> => {
+		const res = await ctx.fetchRaw(url);
+		if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${url}`);
+		return cheerio.load(res.body.toString("utf8"));
+	};
+
 	// --- Probe pass: document every URL tried, per Task 0.9 requirements ---
 	const probe = async (url: string, label: string) => {
 		try {
@@ -243,6 +274,7 @@ async function run(ctx: ScraperContext): Promise<void> {
 	const feedDoc = await ctx.fetchDocument(FEED_URL, {
 		docType: "feed",
 		title: "SB Sheriff site-wide RSS feed",
+		stripVolatile: stripRenderNoise,
 	});
 	const xmlParser = new XMLParser({
 		ignoreAttributes: false,
@@ -269,11 +301,7 @@ async function run(ctx: ScraperContext): Promise<void> {
 	);
 
 	// --- Press-release directory page: confirms Nixle routing per station ---
-	const directoryDoc = await ctx.fetchDocument(PRESS_RELEASES_DIRECTORY_URL, {
-		docType: "listing",
-		title: "Sheriff's Press Releases (category directory)",
-	});
-	const $directory = cheerio.load(directoryDoc.body.toString("utf8"));
+	const $directory = await fetchPage(PRESS_RELEASES_DIRECTORY_URL);
 	const chinoHillsCard = $directory('a[aria-label="Chino Hills"]').first();
 	const chinoHillsCardHref = chinoHillsCard.attr("href") ?? null;
 	const chinoHillsCardTarget = chinoHillsCard.attr("target") ?? null;
@@ -283,11 +311,7 @@ async function run(ctx: ScraperContext): Promise<void> {
 
 	// Corroborating check: the Chino Hills station's own page also just badges out
 	// to the same Nixle channel, no on-site news content.
-	const stationDoc = await ctx.fetchDocument(CHINO_HILLS_STATION_URL, {
-		docType: "listing",
-		title: "Chino Hills patrol station page",
-	});
-	const $station = cheerio.load(stationDoc.body.toString("utf8"));
+	const $station = await fetchPage(CHINO_HILLS_STATION_URL);
 	const stationNixleHref =
 		$station('a[href*="nixle"]').first().attr("href") ?? null;
 	ctx.note(
@@ -318,6 +342,7 @@ async function run(ctx: ScraperContext): Promise<void> {
 	const coronerDoc = await ctx.fetchDocument(CORONER_URL, {
 		docType: "news_release",
 		title: "San Bernardino County Coroner press releases",
+		stripVolatile: stripRenderNoise,
 	});
 	const $coroner = cheerio.load(coronerDoc.body.toString("utf8"));
 	const coronerItems = parseCoronerItems($coroner);
@@ -387,7 +412,7 @@ async function run(ctx: ScraperContext): Promise<void> {
 
 	// --- HTTP behavior notes ---
 	ctx.note(
-		`HTTP behavior: robots.txt on wp.sbcounty.gov only disallows /wp-admin/ (with an explicit Allow for admin-ajax.php) — nothing in this scraper's path is blocked, so no skipRobots use was needed anywhere. ${FEED_URL} sends both ETag and Last-Modified (W3 Total Cache page caching) and supports conditional GET. ${CORONER_URL} and ${PRESS_RELEASES_DIRECTORY_URL} send only Cache-Control: max-age=3600, no ETag/Last-Modified — this fetcher's content-hash dedup in insertDocument is the only idempotency mechanism for those pages, which is why resolveDocumentId() (borrowed pattern, see chinohills-news-rss.ts) pins items to whichever document_id first captured their external_id.`,
+		`HTTP behavior: robots.txt on wp.sbcounty.gov only disallows /wp-admin/ (with an explicit Allow for admin-ajax.php) — nothing in this scraper's path is blocked, so no skipRobots use was needed anywhere. ${FEED_URL} sends both ETag and Last-Modified (W3 Total Cache page caching) and supports conditional GET. ${CORONER_URL} and ${PRESS_RELEASES_DIRECTORY_URL} send only Cache-Control: max-age=3600, no ETag/Last-Modified — this fetcher's content-hash dedup in insertDocument (after stripRenderNoise) is the only idempotency mechanism for the Coroner page (the directory page is not archived), which is why resolveDocumentId() (borrowed pattern, see chinohills-news-rss.ts) pins items to whichever document_id first captured their external_id.`,
 	);
 	ctx.note(
 		"Full-text vs teaser: N/A in the RSS sense (the feed is empty) — the Coroner page embeds full release text directly in the page body, no separate detail page or teaser/full split exists for this source.",
