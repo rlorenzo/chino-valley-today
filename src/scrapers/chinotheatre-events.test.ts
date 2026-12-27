@@ -127,6 +127,31 @@ describe("parsePerformances", () => {
 		assert.equal(perfs.filter((p) => p.title === "THE FULL MONTY").length, 10);
 	});
 
+	test("splits a date list on '&' and 'and' as well as commas", () => {
+		const title =
+			'<p><span style="font-style:italic;font-weight:700">A SHOW</span></p>';
+		const dates = (line: string) =>
+			parsePerformances(`${title}<p>${line}</p>`, 2027).map(
+				(p) => `${p.month} ${p.day}`,
+			);
+		assert.deepEqual(dates("January 8, 9, 22 &amp; 23 at 7:30pm"), [
+			"January 8",
+			"January 9",
+			"January 22",
+			"January 23",
+		]);
+		assert.deepEqual(dates("Sept 19, 26 &amp; Oct 2 at 2:30pm"), [
+			"September 19",
+			"September 26",
+			"October 2",
+		]);
+		assert.deepEqual(dates("May 14, 22, and 28 at 7:30pm"), [
+			"May 14",
+			"May 22",
+			"May 28",
+		]);
+	});
+
 	test("resolves an abbreviated month by prefix, however it is written", () => {
 		// The fixture only carries "Sept"; "Sep." is the same month, and a
 		// two-letter stub is too ambiguous to guess at.
