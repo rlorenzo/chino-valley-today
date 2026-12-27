@@ -43,7 +43,7 @@
 		"@anthropic-ai/sdk": "0.135.0",
 		"cheerio": "^1.2.0",
 		"fast-xml-parser": "^5.12.0",
-		"hono": "^4.13.18",
+		"hono": "^4.13.26",
 		"imapflow": "^1.6.5",
 		"mailparser": "^3.14.3",
 		"pdf-parse": "^2.4.5",
