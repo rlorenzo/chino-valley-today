@@ -42,9 +42,10 @@ starting it. If he declines, carry on.
 While `chino-legistar` is paused (`PAUSED_SOURCES` in
 `src/pipeline/source-health.ts`), Chino targets get no agenda items or votes
 from the API. List Chino meetings from the last 45 days with
-`agendaItems: 0`, and ask Rex to save their agendas and minutes from
-chino.legistar.com. Then run the `chino-legistar-drop` skill. Claude never
-fetches from Legistar itself, in Chrome or otherwise.
+`agendaItems: 0`, and offer to download their agendas and minutes from
+chino.legistar.com in Chrome (or Rex saves them). Then run the
+`chino-legistar-drop` skill, which says how. Never fetch from Legistar with a
+script.
 
 ## 2. Pull transcripts
 
