@@ -135,7 +135,8 @@ export interface TheatrePerformance {
 const CLAUSE_RE =
 	/^(.+?)\s*(?:at|@)\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\.?\s*$/i;
 
-// A comma-separated date token: an optional month name carries forward to
+// One date token from a list split on commas, "&" or "and" ("January 8, 9, 22
+// & 23", "Sept 26 & Oct 2"): an optional month name carries forward to
 // later bare-day tokens in the same clause ("Sept 18, 19" -> both September;
 // "Sept 18, ... Oct 2" -> the month switches mid-clause for a season that
 // crosses a month boundary).
@@ -151,7 +152,7 @@ function parseDateClause(
 
 	let month: string | null = null;
 	const out: { month: string; day: number; timeText: string }[] = [];
-	for (const rawToken of m[1].split(",")) {
+	for (const rawToken of m[1].split(/,|&|\band\b/i)) {
 		const tok = rawToken.trim();
 		if (!tok) continue;
 		const tm = tok.match(TOKEN_RE);
