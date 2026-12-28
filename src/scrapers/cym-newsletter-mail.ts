@@ -98,10 +98,10 @@ export function flyerPrompt(sentDate: string): string {
 		'"<program heading>: <that row\'s item>"; activities that are part of one event go in that ' +
 		"event's details, not as separate events; never guess a date or time that is not printed; " +
 		"set location to the place printed for an event held somewhere other than the museum, else null; " +
-		"infer only the YEAR, from the send date; give a recurring series one entry per printed date; " +
+		"infer only the YEAR, from the send date, and set yearPrinted to whether the flyer itself prints the year; give a recurring series one entry per printed date; " +
 		"skip anything without a printed calendar date (weekly crafts by week number, memberships, " +
 		"party rentals, field trips, fundraisers, ads). Return JSON: " +
-		'{"events":[{"title":string,"date":"YYYY-MM-DD","start":"HH:MM" 24h or null,' +
+		'{"events":[{"title":string,"date":"YYYY-MM-DD","yearPrinted":boolean,"start":"HH:MM" 24h or null,' +
 		'"end":"HH:MM" or null,"price":string or null,"details":string or null,' +
 		'"location":string or null}]}'
 	);
@@ -120,8 +120,8 @@ const badTime = (v: unknown): boolean => {
 
 /**
  * Validates the model's events. Flyers rarely print a year and the model may
- * pick the one just past ("March 6" in a December issue), so a date that only
- * fits the accepted window a year later is moved there. Anything malformed, or
+ * pick the one just past ("March 6" in a December issue), so an inferred year
+ * is moved on by one when only that puts the date in the accepted window. Anything malformed, or
  * dated implausibly far from the send date, is dropped and reported rather
  * than stored.
  */
@@ -159,7 +159,10 @@ export function validateFlyerEvents(
 		const read = str(e?.date);
 		const yearLater =
 			read?.replace(/^\d{4}/, (y) => String(Number(y) + 1)) ?? null;
-		const date = inWindow(daysOut(yearLater)) ? yearLater : read;
+		const date =
+			e?.yearPrinted === false && inWindow(daysOut(yearLater))
+				? yearLater
+				: read;
 		const start = str(e?.start);
 		const end = str(e?.end);
 		const days = daysOut(date);
