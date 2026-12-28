@@ -98,10 +98,10 @@ export function flyerPrompt(sentDate: string): string {
 		'"<program heading>: <that row\'s item>"; activities that are part of one event go in that ' +
 		"event's details, not as separate events; never guess a date or time that is not printed; " +
 		"set location to the place printed for an event held somewhere other than the museum, else null; " +
-		"infer only the YEAR, from the send date; give a recurring series one entry per printed date; " +
+		"infer only the YEAR, from the send date, and set yearPrinted to whether the flyer itself prints the year; give a recurring series one entry per printed date; " +
 		"skip anything without a printed calendar date (weekly crafts by week number, memberships, " +
 		"party rentals, field trips, fundraisers, ads). Return JSON: " +
-		'{"events":[{"title":string,"date":"YYYY-MM-DD","start":"HH:MM" 24h or null,' +
+		'{"events":[{"title":string,"date":"YYYY-MM-DD","yearPrinted":boolean,"start":"HH:MM" 24h or null,' +
 		'"end":"HH:MM" or null,"price":string or null,"details":string or null,' +
 		'"location":string or null}]}'
 	);
@@ -119,9 +119,11 @@ const badTime = (v: unknown): boolean => {
 };
 
 /**
- * Validates the model's events. Anything malformed, or dated implausibly far
- * from the send date (a misread year, a past event), is dropped and reported
- * rather than stored.
+ * Validates the model's events. Flyers rarely print a year and the model may
+ * pick the one just past ("March 6" in a December issue), so an inferred year
+ * is moved on by one when only that puts the date in the accepted window. Anything malformed, or
+ * dated implausibly far from the send date, is dropped and reported rather
+ * than stored.
  */
 export function validateFlyerEvents(
 	raw: unknown,
@@ -143,27 +145,37 @@ export function validateFlyerEvents(
 			recentPast: 0,
 		};
 	const sent = Date.parse(`${sentDate}T00:00:00Z`);
+	const daysOut = (d: string | null) =>
+		d && /^\d{4}-\d{2}-\d{2}$/.test(d)
+			? (Date.parse(d) - sent) / 86_400_000
+			: NaN;
+	const inWindow = (days: number) => days >= -7 && days <= 180;
 	let malformed = 0;
 	// Well-formed but up to 90 days before the send date: a recap of a past
 	// session, not a misread year (which lands a year off).
 	let recentPast = 0;
 	for (const e of list as Record<string, unknown>[]) {
 		const title = str(e?.title);
-		const date = str(e?.date);
+		const read = str(e?.date);
+		const yearLater =
+			read?.replace(/^\d{4}/, (y) => String(Number(y) + 1)) ?? null;
+		const date =
+			e?.yearPrinted === false && inWindow(daysOut(yearLater))
+				? yearLater
+				: read;
 		const start = str(e?.start);
 		const end = str(e?.end);
-		const t = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(date) : NaN;
-		const days = (t - sent) / 86_400_000;
+		const days = daysOut(date);
 		const bad =
 			!title ||
-			Number.isNaN(t) ||
+			Number.isNaN(days) ||
 			// Date.UTC rolls 2027-02-29 to March 1; reject what doesn't round-trip.
-			new Date(t).toISOString().slice(0, 10) !== date ||
+			new Date(sent + days * 86_400_000).toISOString().slice(0, 10) !== date ||
 			badTime(e?.start) ||
 			badTime(e?.end);
 		// Out of range (a past session, a misread year) is a deliberate drop;
 		// malformed is a bad read that the caller retries.
-		if (bad || days < -7 || days > 180) {
+		if (bad || !inWindow(days)) {
 			if (bad) malformed++;
 			else if (days < -7 && days >= -90) recentPast++;
 			rejected.push(JSON.stringify(e));

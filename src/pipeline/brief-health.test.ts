@@ -10,6 +10,7 @@ import {
 	staleHealthText,
 	verifyBriefHealth,
 } from "./brief-health.ts";
+import { PAUSED_SOURCES } from "./source-health.ts";
 
 describe("expectedBriefSlug", () => {
 	test("names today's brief by the LA calendar day, not the UTC day", () => {
@@ -346,6 +347,23 @@ describe("checkDegradedSources", () => {
 		const [res] = checkDegradedSources(db, ["chino-legistar"]);
 		assert.equal(res.degraded, false);
 		assert.match(res.reason, /^paused: /);
+	});
+
+	test("a dated pause ends on its own", (t) => {
+		const key = "planesoffame-events";
+		const saved = PAUSED_SOURCES[key];
+		PAUSED_SOURCES[key] = { reason: "Test.", until: "2027-01-28" };
+		t.after(() => {
+			if (saved) PAUSED_SOURCES[key] = saved;
+			else delete PAUSED_SOURCES[key];
+		});
+		const db = openDb(":memory:");
+		for (let i = 0; i < 3; i++) insertRun(db, key, "failure", 0);
+
+		const at = (iso: string) =>
+			checkDegradedSources(db, [key], new Date(iso))[0].degraded;
+		assert.equal(at("2027-01-27T23:59:00.000Z"), false);
+		assert.equal(at("2027-01-28T00:00:00.000Z"), true);
 	});
 
 	test("a manual-pull source failing on its timer is healthy until the pull is overdue", () => {

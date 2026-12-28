@@ -99,6 +99,22 @@ describe("validateFlyerEvents", () => {
 		assert.equal(malformed, 2);
 	});
 
+	test("moves a yearless date the model put in the past year to the next one", () => {
+		const read = (date: string, yearPrinted: unknown = false) =>
+			validateFlyerEvents(
+				{ events: [{ title: "5K", date, yearPrinted }] },
+				"2026-12-27",
+			);
+		assert.equal(read("2026-03-06").events[0].date, "2027-03-06");
+		// A year later is outside the window too: still a rejection.
+		assert.equal(read("2026-08-06").rejected.length, 1);
+		// A printed year is never changed, nor one the model did not vouch for.
+		assert.equal(read("2026-03-06", true).rejected.length, 1);
+		assert.equal(read("2026-03-06", null).rejected.length, 1);
+		// In the window as read: left alone.
+		assert.equal(read("2027-03-06").events[0].date, "2027-03-06");
+	});
+
 	test("rejects impossible dates and zero-pads times", () => {
 		const { events, rejected } = validateFlyerEvents(
 			{
