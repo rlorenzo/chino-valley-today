@@ -75,7 +75,7 @@ describe("validateFlyerEvents", () => {
 						end: "14:00",
 						price: "FREE ADMISSION",
 					},
-					{ title: "Wrong year", date: "2025-12-12", start: null },
+					{ title: "Wrong year", date: "2024-12-12", start: null },
 					{ title: "Bad time", date: "2026-12-12", start: "9am" },
 					{ title: "", date: "2026-12-12" },
 				],
@@ -97,6 +97,16 @@ describe("validateFlyerEvents", () => {
 		// The wrong year is a deliberate drop; the bad time and empty title are
 		// misreads that send the flyer back for a retry.
 		assert.equal(malformed, 2);
+	});
+
+	test("moves a yearless date the model put in the past year to the next one", () => {
+		const read = (date: string) =>
+			validateFlyerEvents({ events: [{ title: "5K", date }] }, "2026-12-27");
+		assert.equal(read("2026-03-06").events[0].date, "2027-03-06");
+		// A year later is outside the window too: still a rejection.
+		assert.equal(read("2026-08-06").rejected.length, 1);
+		// In the window as read: left alone.
+		assert.equal(read("2027-03-06").events[0].date, "2027-03-06");
 	});
 
 	test("rejects impossible dates and zero-pads times", () => {
@@ -133,7 +143,7 @@ describe("validateFlyerEvents", () => {
 			{
 				events: [
 					{ title: "Recap", date: "2026-12-01" },
-					{ title: "Wrong year", date: "2025-12-20" },
+					{ title: "Wrong year", date: "2024-12-20" },
 				],
 			},
 			"2026-12-11",

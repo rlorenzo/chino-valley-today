@@ -38,11 +38,34 @@ export const MANUAL_PULL_GRACE_DAYS: Record<string, number> = {
 // with the reason /health prints instead of flagging them. run-one.ts skips a
 // paused source without fetching, so its timer group stays green. Keep this short and
 // remove an entry as soon as the source can run again: a pause hides real
-// failures for as long as it stands.
-export const PAUSED_SOURCES: Record<string, string> = {
-	"chino-legistar":
-		"Legistar refuses non-browser clients (HTTP 403) and the City offers no API access. Agendas and minutes downloaded in a browser cover the gap.",
+// failures for as long as it stands. `until` (YYYY-MM-DD, UTC) ends a pause on
+// its own: from that day the source runs and is judged like any other.
+export const PAUSED_SOURCES: Record<
+	string,
+	{ reason: string; until?: string }
+> = {
+	"chino-legistar": {
+		reason:
+			"Legistar refuses non-browser clients (HTTP 403) and the City offers no API access. Agendas and minutes downloaded in a browser cover the gap.",
+	},
+	"planesoffame-events": {
+		reason: "The museum's TLS certificate has expired.",
+		until: "2027-01-28",
+	},
 };
+
+/** Why a source is paused right now, or null when it should run. */
+export function pausedReason(
+	sourceKey: string,
+	now: Date = new Date(),
+): string | null {
+	if (!Object.hasOwn(PAUSED_SOURCES, sourceKey)) return null;
+	const { reason, until } = PAUSED_SOURCES[sourceKey];
+	if (!until) return reason;
+	return now.toISOString().slice(0, 10) < until
+		? `${reason} Paused until ${until}.`
+		: null;
+}
 
 // run-one.ts records a ToS-held source as a failed run with this prefix.
 const HELD_PREFIX = "Scraper held:";
@@ -86,7 +109,7 @@ export function checkDegradedSources(
 	return sourceKeys.map((sourceKey) => {
 		const runs = lastRuns.all(sourceKey) as ScrapeRunSummary[];
 
-		const paused = PAUSED_SOURCES[sourceKey];
+		const paused = pausedReason(sourceKey, now);
 		if (paused) {
 			return { sourceKey, degraded: false, reason: `paused: ${paused}`, runs };
 		}

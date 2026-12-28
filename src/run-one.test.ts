@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before } from "node:test";
 import { openDb } from "./db/index.ts";
-import { PAUSED_SOURCES } from "./pipeline/source-health.ts";
+import { PAUSED_SOURCES, pausedReason } from "./pipeline/source-health.ts";
 import { ROOT } from "./store.ts";
 
 // run-one.ts is a top-level script that calls process.exit, so it can only be
@@ -212,7 +212,7 @@ test("run-one.ts does not gate an ungated civic source, even with a stray held r
 });
 
 test("run-one.ts skips a paused source without fetching and exits 0", (t) => {
-	const key = Object.keys(PAUSED_SOURCES)[0];
+	const key = Object.keys(PAUSED_SOURCES).find((k) => pausedReason(k));
 	if (!key) return t.skip("no source is paused");
 	const runsBefore = countRows(dbPath, "scrape_runs");
 	const result = spawnSync(

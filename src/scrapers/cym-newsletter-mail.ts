@@ -119,9 +119,11 @@ const badTime = (v: unknown): boolean => {
 };
 
 /**
- * Validates the model's events. Anything malformed, or dated implausibly far
- * from the send date (a misread year, a past event), is dropped and reported
- * rather than stored.
+ * Validates the model's events. Flyers rarely print a year and the model may
+ * pick the one just past ("March 6" in a December issue), so a date that only
+ * fits the accepted window a year later is moved there. Anything malformed, or
+ * dated implausibly far from the send date, is dropped and reported rather
+ * than stored.
  */
 export function validateFlyerEvents(
 	raw: unknown,
@@ -143,27 +145,34 @@ export function validateFlyerEvents(
 			recentPast: 0,
 		};
 	const sent = Date.parse(`${sentDate}T00:00:00Z`);
+	const daysOut = (d: string | null) =>
+		d && /^\d{4}-\d{2}-\d{2}$/.test(d)
+			? (Date.parse(d) - sent) / 86_400_000
+			: NaN;
+	const inWindow = (days: number) => days >= -7 && days <= 180;
 	let malformed = 0;
 	// Well-formed but up to 90 days before the send date: a recap of a past
 	// session, not a misread year (which lands a year off).
 	let recentPast = 0;
 	for (const e of list as Record<string, unknown>[]) {
 		const title = str(e?.title);
-		const date = str(e?.date);
+		const read = str(e?.date);
+		const yearLater =
+			read?.replace(/^\d{4}/, (y) => String(Number(y) + 1)) ?? null;
+		const date = inWindow(daysOut(yearLater)) ? yearLater : read;
 		const start = str(e?.start);
 		const end = str(e?.end);
-		const t = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(date) : NaN;
-		const days = (t - sent) / 86_400_000;
+		const days = daysOut(date);
 		const bad =
 			!title ||
-			Number.isNaN(t) ||
+			Number.isNaN(days) ||
 			// Date.UTC rolls 2027-02-29 to March 1; reject what doesn't round-trip.
-			new Date(t).toISOString().slice(0, 10) !== date ||
+			new Date(sent + days * 86_400_000).toISOString().slice(0, 10) !== date ||
 			badTime(e?.start) ||
 			badTime(e?.end);
 		// Out of range (a past session, a misread year) is a deliberate drop;
 		// malformed is a bad read that the caller retries.
-		if (bad || days < -7 || days > 180) {
+		if (bad || !inWindow(days)) {
 			if (bad) malformed++;
 			else if (days < -7 && days >= -90) recentPast++;
 			rejected.push(JSON.stringify(e));
