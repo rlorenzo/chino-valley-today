@@ -10,6 +10,7 @@ import {
 	parseTranscript,
 	publishEpisodeAudio,
 	type Speaker,
+	speakTallies,
 	type Turn,
 } from "./audio.ts";
 
@@ -97,6 +98,33 @@ describe("parseTranscript", () => {
 			() => parseTranscript("**Maya:** hi\n"),
 			/turn before any section heading/,
 		);
+	});
+});
+
+describe("speakTallies", () => {
+	test("spells out votes and scores", () => {
+		assert.equal(speakTallies("Clerk was 5-0."), "Clerk was five to zero.");
+		assert.equal(
+			speakTallies("It passed 4–1, and Chino won 10-7."),
+			"It passed four to one, and Chino won ten to seven.",
+		);
+	});
+
+	test("leaves other hyphenated numbers alone", () => {
+		for (const text of [
+			"Call 9-1-1 or 909-555-0100.",
+			"The 24-25 school year.",
+			"Case PL26-0014, on 2026-09-08.",
+			"A TBM-3E, a 9.5-acre site, a 12-year-old.",
+		])
+			assert.equal(speakTallies(text), text);
+	});
+
+	test("applies to what the voices read", () => {
+		const [week] = parseTranscript(
+			"## Last week\n**Dan:** Clerk was 5-0. [source](https://example.com/a)",
+		);
+		assert.equal(week.turns[0].text, "Clerk was five to zero.");
 	});
 });
 
