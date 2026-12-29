@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { validateDraft } from "../gates/validators.ts";
 import type { BriefEventAhead } from "../pipeline/posts.ts";
 import { pacificDay } from "./inputs.ts";
 import {
 	buildPodcastBundle,
 	composeTranscript,
 	eventLine,
+	isBanter,
 	parseTurns,
 	podcastChecks,
 	podcastPromptBody,
 	podcastRepairGuidance,
 	podcastSystem,
+	SENSITIVE_RE,
 	spokenText,
 } from "./script.ts";
 
@@ -156,27 +159,131 @@ describe("podcastChecks", () => {
 		assert.ok(failures.some((f) => /host turn/.test(f.detail)));
 	});
 
-	test("rejects a turn that ends in a question", () => {
-		const failures = podcastChecks(
-			validDraft().replace(
-				"The commission meets at 6:00 PM.",
-				"When does the commission meet?",
-			),
-		);
-		assert.equal(failures.length, 1);
-		assert.match(failures[0].detail, /asks the other a question/);
+	const exchange = (...lines: string[]) =>
+		podcastChecks(
+			["## Last week", ...lines, "## Week ahead", lines[0]].join("\n"),
+			0,
+		)
+			.map((f) => f.detail)
+			.filter((d) => !/alternate/.test(d));
+	const FACT = turn("Maya", "The board approved the budget 5-0.");
+
+	test("allows an uncited question or reaction between cited facts", () => {
+		for (const banter of [
+			"Was it close?",
+			"Hang on. More going out than coming in?",
+			"Did the board approve it?",
+			"Okay, I'm listening.",
+			"That deserves a very large cake.",
+			"For one book?",
+			"Well, somebody's going to be popular at the potluck.",
+			"The things we do for a permit.",
+		])
+			assert.deepEqual(exchange(FACT, `**Dan:** ${banter}`, FACT), [], banter);
 	});
 
-	test("a question mark inside a turn is fine; only the ending matters", () => {
-		assert.deepEqual(
+	test("rejects an uncited turn that states something", () => {
+		for (const [text, why] of [
+			["It passed 5-0.", /number/],
+			["That's a million dollars!", /number/],
+			["So what did Fraga say?", /name/],
+			["The board approved it.", /claim/],
+			["The library is closed.", /claim/],
+			["Well, the hearing was canceled.", /claim/],
+			["Was it three hours?", /number/],
+			["Was it Érica's office?", /name/],
+			[Array(21).fill("word").join(" "), /over 20 words/],
+		] as const) {
+			const failures = exchange(FACT, `**Dan:** ${text}`, FACT);
+			assert.equal(failures.length, 1, text);
+			assert.match(failures[0], why);
+			assert.match(failures[0], /no citation/);
+		}
+	});
+
+	test("rejects two uncited turns in a row", () => {
+		const failures = exchange(FACT, "**Dan:** Really?", "**Maya:** Really.");
+		assert.equal(failures.length, 1);
+		assert.match(failures[0], /two uncited turns/);
+	});
+
+	test("rejects a reaction to a sensitive item", () => {
+		const grave = turn(
+			"Maya",
+			"In closed session, two expulsions were upheld.",
+		);
+		assert.match(
+			exchange(grave, "**Dan:** What a night.", FACT)[0],
+			/sensitive/,
+		);
+		assert.deepEqual(exchange(grave, "**Dan:** What came next?", FACT), []);
+		assert.match(
+			exchange(grave, "**Dan:** Good riddance. What came next?", FACT)[0],
+			/sensitive/,
+		);
+	});
+
+	test("knows a sensitive subject from an ordinary word", () => {
+		for (const text of [
+			"A closed-session decision",
+			"A self-harm prevention class",
+			"A murder investigation",
+			"A missing 12-year-old girl",
+			"The hiker was reported missing",
+		])
+			assert.match(text, SENSITIVE_RE);
+		for (const text of [
+			"The packet is missing an attachment",
+			"Grape season opens",
+		])
+			assert.doesNotMatch(text, SENSITIVE_RE);
+	});
+
+	test("rejects a question that ends a section unanswered", () => {
+		const draft = validDraft();
+		const asked = draft.replace(
+			"\n\n## Week ahead",
+			"\n\n**Dan:** What happens next?\n\n## Week ahead",
+		);
+		const unanswered = (md: string) =>
+			podcastChecks(md).filter((f) => /nobody answers/.test(f.detail)).length;
+		assert.notEqual(asked, draft);
+		assert.equal(unanswered(draft), 0);
+		assert.equal(unanswered(asked), 1);
+		assert.equal(unanswered(`${draft}\n\n**Dan:** What happens next?`), 1);
+	});
+
+	test("rejects a spoken date the sources do not have", () => {
+		const dates = (text: string) =>
 			podcastChecks(
-				validDraft().replace(
-					"The commission meets at 6:00 PM.",
-					'The item is titled "What now?" on the agenda.',
-				),
-			),
+				turn("Maya", text),
+				0,
+				new Set(),
+				[],
+				"City Council 2026-09-08 6:00 PM. Due Oct. 3.",
+			)
+				.filter((f) => f.gate === "numeric")
+				.map((f) => f.detail);
+		assert.deepEqual(
+			dates("It meets September 8th, and it is due October 3."),
 			[],
 		);
+		assert.match(dates("It meets August 8.")[0], /August 8/);
+	});
+
+	test("banter skips the source gates; a cited turn does not", () => {
+		const gate = (bodyMd: string) =>
+			validateDraft({
+				bodyMd,
+				allowedUrls: [A],
+				inputCorpus: "Maya Dan. The board approved the budget 5-0.",
+				isFactFree: isBanter,
+			}).failures.map((f) => f.gate);
+		assert.deepEqual(gate(`${FACT}\n\n**Dan:** Huh. Was it close?`), []);
+		assert.deepEqual(gate(`${FACT}\n\n**Dan:** It cost $9.`), [
+			"citations",
+			"numeric",
+		]);
 	});
 
 	test("rejects headings that are missing, renamed, or out of order", () => {

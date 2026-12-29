@@ -65,6 +65,10 @@ export interface GatedRunOptions {
 	// failure takes the same repair-then-hold path as a validator failure. The
 	// podcast's transcript contract (host turns, headings, length) rides here.
 	extraChecks?: (draftMd: string) => GateFailure[];
+	// See GateInput.isFactFree.
+	isFactFree?: (paragraph: string) => boolean;
+	// Extra rules for the judge, for a format the shared prompt does not cover.
+	judgeGuidance?: string;
 	// Last step before a clean-pass publish: extra frontmatter fields to write
 	// onto the post, produced from the final draft. The podcast renders its
 	// audio here, which is why a throw holds the post rather than publishing a
@@ -304,6 +308,7 @@ export async function runGatedPipeline(o: GatedRunOptions): Promise<void> {
 				bodyMd: draftMd,
 				allowedUrls: bundle.allowedUrls,
 				inputCorpus: bundle.inputCorpus,
+				isFactFree: o.isFactFree,
 			}),
 			o.extraChecks?.(draftMd) ?? [],
 		);
@@ -402,7 +407,7 @@ export async function runGatedPipeline(o: GatedRunOptions): Promise<void> {
 					.join(",") || "none"
 			}`,
 		);
-	let verdict = await judgeDraft(draftMd, bundle);
+	let verdict = await judgeDraft(draftMd, bundle, o.judgeGuidance);
 	logVerdict(verdict);
 
 	// One repair pass on the judge's findings, then a full re-gate: the rewrite
@@ -443,7 +448,11 @@ export async function runGatedPipeline(o: GatedRunOptions): Promise<void> {
 			if (!candidate.pass) {
 				draftMd = previousDraft;
 			} else {
-				const repairedVerdict = await judgeDraft(draftMd, bundle);
+				const repairedVerdict = await judgeDraft(
+					draftMd,
+					bundle,
+					o.judgeGuidance,
+				);
 				gateReport = candidate;
 				verdict = repairedVerdict;
 				logVerdict(verdict);

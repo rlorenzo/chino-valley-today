@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { Agent, fetch as undiciFetch } from "undici";
 import { SITE_ORIGIN } from "../pipeline/site-url.ts";
 import { ROOT } from "../store.ts";
+import { SENSITIVE_RE } from "./script.ts";
 
 try {
 	process.loadEnvFile(join(ROOT, ".env"));
@@ -26,8 +27,14 @@ const agent = new Agent({ headersTimeout: 900_000, bodyTimeout: 900_000 });
 
 // 3.8 TTS reads input text verbatim, so direction rides in each turn's
 // speech_metadata annotation rather than a spoken preamble.
-const STYLE =
+// The fixed opening and sign-off, and anything sensitive, stay on NEUTRAL.
+const NEUTRAL =
 	"calm, warm public-radio local news host; steady, unhurried pace; no dramatization";
+const FACT =
+	"warm, conversational; telling a colleague something interesting; natural pace, lightly engaged";
+const QUESTION = "curious, casual; quick pickup from the previous line";
+const REACTION = "dry, lightly amused; quick pickup from the previous line";
+const CONVERSATION = new Set(["Last week", "Week ahead"]);
 const MAX_CHUNK_CHARS = 3500;
 const MIN_REQUEST_GAP_MS = 21_000; // free tier: 3 requests/minute
 const MAX_DURATION_SEC = 660; // 11 min cap; caller holds the post past this
@@ -38,6 +45,7 @@ export type Speaker = "Maya" | "Dan";
 export interface Turn {
 	speaker: Speaker;
 	text: string;
+	style: string;
 }
 
 export interface Section {
@@ -90,35 +98,49 @@ export function parseTranscript(transcriptMd: string): Section[] {
 				);
 			}
 			const text = turn[2].replace(LINK_RE, "").replace(/\s+/g, " ").trim();
-			section.turns.push({ speaker: turn[1] as Speaker, text });
+			section.turns.push({
+				speaker: turn[1] as Speaker,
+				text,
+				style: !CONVERSATION.has(section.title)
+					? NEUTRAL
+					: turn[2].includes("](")
+						? FACT
+						: text.endsWith("?")
+							? QUESTION
+							: REACTION,
+			});
 			continue;
 		}
 		throw new Error(`unrecognized transcript line: ${line.slice(0, 60)}`);
 	}
+	// A sensitive turn is read neutrally, and so is any banter beside it.
+	// Across sections: a chapter break is not a pause in the conversation.
+	const turns = sections.flatMap((s) => s.turns);
+	const sensitive = turns.map((t) => SENSITIVE_RE.test(t.text));
+	turns.forEach((t, i) => {
+		const beside = t.style !== FACT && (sensitive[i - 1] || sensitive[i + 1]);
+		if (sensitive[i] || beside) t.style = NEUTRAL;
+	});
 	return sections;
 }
 
 // Splits a section's turns into request-sized chunks (~3 min of audio each),
-// never mid-turn. Each returned string is the `Speaker: text` lines for one
-// request, newline-joined.
+// never mid-turn.
 export function chunkSection(
 	turns: Turn[],
 	maxChars = MAX_CHUNK_CHARS,
-): string[] {
-	const chunks: string[][] = [[]];
+): Turn[][] {
+	const chunks: Turn[][] = [[]];
+	let chars = 0;
 	for (const t of turns) {
-		const line = `${t.speaker}: ${t.text}`;
-		let current = chunks[chunks.length - 1];
-		if (
-			current.length &&
-			current.join("\n").length + 1 + line.length > maxChars
-		) {
+		if (chars > 0 && chars + t.text.length > maxChars) {
 			chunks.push([]);
-			current = chunks[chunks.length - 1];
+			chars = 0;
 		}
-		current.push(line);
+		chunks[chunks.length - 1].push(t);
+		chars += t.text.length;
 	}
-	return chunks.map((c) => c.join("\n"));
+	return chunks;
 }
 
 // Section start/end times (seconds) from each section's cumulative PCM byte
@@ -162,10 +184,10 @@ function cacheKey(
 	model: string,
 	voiceMaya: string,
 	voiceDan: string,
-	chunkText: string,
+	chunk: Turn[],
 ): string {
 	return createHash("sha256")
-		.update(`${model} ${voiceMaya} ${voiceDan} ${chunkText}`)
+		.update(`${model} ${voiceMaya} ${voiceDan} ${JSON.stringify(chunk)}`)
 		.digest("hex");
 }
 
@@ -250,22 +272,12 @@ export async function renderEpisode(
 		lastReq = Date.now();
 	}
 
-	async function synth(chunkText: string): Promise<Buffer> {
-		// chunkSection's `Speaker: text` lines back into one annotated item per turn.
-		const content = chunkText.split("\n").map((line) => {
-			const sep = line.indexOf(": ");
-			return {
-				type: "text",
-				text: line.slice(sep + 2),
-				annotations: [
-					{
-						type: "speech_metadata",
-						speaker: line.slice(0, sep),
-						style: STYLE,
-					},
-				],
-			};
-		});
+	async function synth(chunk: Turn[]): Promise<Buffer> {
+		const content = chunk.map(({ speaker, text, style }) => ({
+			type: "text",
+			text,
+			annotations: [{ type: "speech_metadata", speaker, style }],
+		}));
 		const body = {
 			model,
 			input: [{ type: "user_input", content }],
@@ -344,10 +356,10 @@ export async function renderEpisode(
 	const pcmChunks: Buffer[] = [];
 	for (const section of sections) {
 		let bytes = 0;
-		for (const chunkText of chunkSection(section.turns)) {
+		for (const chunk of chunkSection(section.turns)) {
 			const cachePath = join(
 				cacheDir(),
-				`${cacheKey(model, voices.Maya, voices.Dan, chunkText)}.raw`,
+				`${cacheKey(model, voices.Maya, voices.Dan, chunk)}.raw`,
 			);
 			// Read first and fall back on a miss, rather than exists-then-read:
 			// one call, no window between the check and the use.
@@ -359,7 +371,7 @@ export async function renderEpisode(
 				// storage problem, and spending a quota-limited request on it would
 				// hide that behind a write to the same broken path.
 				if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-				pcm = await synth(chunkText);
+				pcm = await synth(chunk);
 				writeFileSync(cachePath, pcm);
 			}
 			pcmChunks.push(pcm);

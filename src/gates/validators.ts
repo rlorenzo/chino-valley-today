@@ -11,6 +11,10 @@ export interface GateInput {
 	bodyMd: string; // the draft (markdown), NOT including YAML frontmatter
 	allowedUrls: string[]; // the input items' source_urls — the ONLY citable URLs
 	inputCorpus: string; // concatenated text of all input items (titles+bodies+meta values)
+	// Paragraphs the caller has proved carry no claim (the podcast's questions
+	// and reactions). They skip the citation, number and name gates, so the
+	// predicate must reject numbers and names itself.
+	isFactFree?: (paragraph: string) => boolean;
 }
 
 export interface GateFailure {
@@ -442,6 +446,28 @@ function extractDates(text: string): DateMatch[] {
 	}
 
 	return out;
+}
+
+/**
+ * Spoken dates ("September 8") whose month and day appear together nowhere in
+ * the corpus. A date with no year is only a bare number to the numeric gate.
+ */
+export function ungroundedMonthDays(text: string, corpus: string): string[] {
+	const re = new RegExp(`\\b(${MONTH_ALT})\\.?\\s+(\\d{1,2})(?!\\d)`, "gi");
+	const monthDays = (s: string) =>
+		[...s.matchAll(re)]
+			.filter((m) => /^[A-Z]/.test(m[0])) // "may 10 people" is not a date
+			.map((m) => ({
+				raw: m[0],
+				key: `${pad2((monthLookup(m[1]) ?? Number.NaN) + 1)}-${pad2(Number(m[2]))}`,
+			}));
+	const known = new Set([
+		...extractDates(corpus).map((d) => d.key.slice(5)),
+		...monthDays(corpus).map((d) => d.key),
+	]);
+	return monthDays(text)
+		.filter((d) => !known.has(d.key))
+		.map((d) => d.raw);
 }
 
 interface TimeMatch extends Span {
@@ -913,6 +939,31 @@ const SENTENCE_INITIAL_COMMON_WORDS: readonly string[] = [
 	"now",
 	"then",
 	"still",
+	// Openers of spoken answers and questions.
+	"what",
+	"who",
+	"how",
+	"why",
+	"where",
+	"which",
+	"is",
+	"are",
+	"was",
+	"were",
+	"do",
+	"does",
+	"did",
+	"yes",
+	"okay",
+	"well",
+	"just",
+	"only",
+	"even",
+	"mostly",
+	"nearly",
+	"almost",
+	"depends",
+	"earlier",
 	// Podcast handoffs and signposts the generator prompt asks for.
 	"thanks",
 	"turning",
@@ -1113,7 +1164,14 @@ function containsPhrase(haystack: string, needle: string): boolean {
 	return false;
 }
 
-const WORD_RE = /[A-Za-z][A-Za-z'-]*/g;
+// Digits stay inside a token so a designation ("TBM-3E") is one word.
+// One that starts with a digit is not a name: "7th" belongs to the numeric gate
+// and "2A1" to ITEM_CODE_RE.
+const WORD_RE = /(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9'-]*/g;
+// An agenda item code. The numeric gate sees only its digits, so 2B1 would pass
+// for 2A1. A bare "3D" or "5K" is a word; "Item 2B" is a code.
+const ITEM_CODE_RE =
+	/(?<![A-Za-z0-9$.,-])(?:\d+[A-Z]\d+|(?<=\b[Ii]tem (?:#|[Nn]o\. )?)\d+[A-Z])(?![A-Za-z0-9-])/g;
 // A colon ends a sentence part too, so the word after a label starts a new
 // one. Without this a speaker or field label eats the sentence-initial slot
 // ("**Dan:** On Monday..." makes "Dan" initial, never "On"), and the leading
@@ -1177,7 +1235,10 @@ function stripTitleAndLead(
 	if (
 		leadIsSentenceInitial &&
 		t.length > 0 &&
-		SENTENCE_INITIAL_SET.has(t[0].toLowerCase())
+		SENTENCE_INITIAL_SET.has(
+			// "Here's", "It's" and "Didn't" open a sentence like "Here", "It", "Did".
+			t[0].toLowerCase().replace(/(?:n't|'(?:s|re|ve|ll|d|m))$/, ""),
+		)
 	) {
 		t = t.slice(1);
 		leadIsSentenceInitial = false; // only the true first word gets this exemption
@@ -1292,9 +1353,32 @@ function runProperNamesGate(
 		).toLowerCase(),
 	);
 
+	// Canonical form is for corpus grounding only: the allowlist below is matched
+	// on the raw spelling, as its entries are written out in full.
+	const inCorpus = (value: string) => {
+		const canon = canonSuffix(value);
+		return (
+			containsPhrase(corpusSpaced, canon) ||
+			containsPhrase(corpusCollapsed, canon)
+		);
+	};
+
 	const sequences = findNameSequences(scanText);
 	let checked = 0;
 	let failed = 0;
+	for (const m of scanText.matchAll(ITEM_CODE_RE)) {
+		checked++;
+		if (inCorpus(m[0].toLowerCase())) continue;
+		failed++;
+		failures.push({
+			gate: "proper_names",
+			detail: `item code "${m[0]}" does not appear in the input corpus`,
+			excerpt: contextAround(scanText, {
+				start: m.index,
+				end: m.index + m[0].length,
+			}),
+		});
+	}
 	for (const seq of sequences) {
 		const rawTokens = seq.phrase.split(" ");
 		const stripped = stripTitleAndLead(rawTokens, seq.sentenceInitial);
@@ -1319,15 +1403,6 @@ function runProperNamesGate(
 		// candidate the corpus cannot contain, though it carries the venue.
 		// Only the trailing date words come off, so what is left is still
 		// judged — "Fabricated Hall Saturday" fails on "Fabricated Hall".
-		// Canonical form is for corpus grounding only: the allowlist above is
-		// matched on the raw spelling, as its entries are written out in full.
-		const inCorpus = (value: string) => {
-			const canon = canonSuffix(value);
-			return (
-				containsPhrase(corpusSpaced, canon) ||
-				containsPhrase(corpusCollapsed, canon)
-			);
-		};
 		if (inCorpus(candidateLower)) continue;
 		// A name with a date word hanging off the end: "at the Waterwise
 		// Community Center Saturday at 9 AM" fuses venue and weekday into one
@@ -1343,6 +1418,23 @@ function runProperNamesGate(
 			// first names, so allowing the allowlist here would strip "May" off
 			// the invented "Mayor April May" and wave it through on "April".
 			if (inCorpus(shorter)) continue;
+		}
+		// A case number spoken after what it numbers. The record brackets one of the
+		// two: "General Plan Amendment (PL26-0014)", "PL25-0022 (Site Approval)".
+		// Matched as a pair, or a real label would pass on another case's number.
+		const last = stripped[stripped.length - 1].toLowerCase();
+		if (stripped.length > 1 && /\d/.test(last)) {
+			const label = canonSuffix(stripped.slice(0, -1).join(" ").toLowerCase());
+			if (
+				[`${label} (${last})`, `${last} (${label})`].some((pair) =>
+					corpusSpaced
+						.split(pair)
+						.slice(0, -1)
+						// "Residential" is not a match inside "Non-Residential".
+						.some((before) => !/[a-z0-9-]$/.test(before)),
+				)
+			)
+				continue;
 		}
 
 		failed++;
@@ -1361,7 +1453,9 @@ function runProperNamesGate(
 // ---------------------------------------------------------------------------
 
 export function validateDraft(input: GateInput): GateReport {
-	const blocks = parseBlocks(input.bodyMd);
+	const blocks = parseBlocks(input.bodyMd).filter(
+		(b) => !(b.kind === "paragraph" && input.isFactFree?.(b.raw)),
+	);
 
 	const citations = runCitationsGate(blocks, input.allowedUrls);
 

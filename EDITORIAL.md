@@ -8,6 +8,11 @@ reviewer. Changes to this file are editorial decisions — date them.
 
 - Every published claim links to a primary source: agenda item permalink, PDF
   page, video timestamp, news-release permalink, alert URL. No source, no claim.
+- In the weekly podcast, a host may ask a short question or react without a
+  citation, because neither states a fact. An uncited line may not contain a
+  number, a name or a claim, may not joke about a crime, a loss or a contested
+  item, and is checked by the judge like the rest of the script.
+  (Decided 2026-12-28.)
 - Source links are provided everywhere but are not a safety mechanism: a wrong
   claim harms someone whether or not it cites its source. That is what the
   gates are for.
