@@ -1169,8 +1169,9 @@ function containsPhrase(haystack: string, needle: string): boolean {
 // and "2A1" to ITEM_CODE_RE.
 const WORD_RE = /(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9'-]*/g;
 // An agenda item code. The numeric gate sees only its digits, so 2B1 would pass
-// for 2A1. The lookbehind leaves out amounts ("$1.2M") and parts of longer codes.
-const ITEM_CODE_RE = /(?<![A-Za-z0-9$.,-])\d+[A-Z]\d*(?![A-Za-z0-9-])/g;
+// for 2A1. A bare "3D" or "5K" is a word; "Item 2B" is a code.
+const ITEM_CODE_RE =
+	/(?<![A-Za-z0-9$.,-])(?:\d+[A-Z]\d+|(?<=\b[Ii]tem )\d+[A-Z])(?![A-Za-z0-9-])/g;
 // A colon ends a sentence part too, so the word after a label starts a new
 // one. Without this a speaker or field label eats the sentence-initial slot
 // ("**Dan:** On Monday..." makes "Dan" initial, never "On"), and the leading
@@ -1425,8 +1426,9 @@ function runProperNamesGate(
 		if (stripped.length > 1 && /\d/.test(last)) {
 			const label = canonSuffix(stripped.slice(0, -1).join(" ").toLowerCase());
 			if (
-				corpusSpaced.includes(`${label} (${last})`) ||
-				corpusSpaced.includes(`${last} (${label})`)
+				// The space keeps "Residential" from matching "Non-Residential".
+				` ${corpusSpaced}`.includes(` ${label} (${last})`) ||
+				` ${corpusSpaced}`.includes(` ${last} (${label})`)
 			)
 				continue;
 		}
