@@ -65,6 +65,21 @@ describe("parseTranscript", () => {
 		assert.deepEqual([beside, sensitive], [neutral, neutral]);
 	});
 
+	test("stays neutral across a chapter break", () => {
+		const link = "[source](https://example.com/a)";
+		const [last, ahead] = parseTranscript(
+			[
+				"## Last week",
+				`**Maya:** The board upheld two expulsions. ${link}`,
+				"## Week ahead",
+				"**Dan:** What's coming up?",
+				`**Maya:** A concert. ${link}`,
+			].join("\n"),
+		);
+		assert.equal(ahead.turns[0].style, last.turns[0].style);
+		assert.notEqual(ahead.turns[1].style, last.turns[0].style);
+	});
+
 	test("ignores blank lines", () => {
 		const sections = parseTranscript("## Opening\n\n\n**Maya:** hi\n\n");
 		assert.equal(sections[0].turns.length, 1);

@@ -8,7 +8,7 @@
 // citation validator is happy with a monologue), and an episode is not
 // something a reader can skim past a defect in.
 import { createHash } from "node:crypto";
-import type { GateFailure } from "../gates/validators.ts";
+import { type GateFailure, ungroundedMonthDays } from "../gates/validators.ts";
 import type { BundleItem, MeetingBundle } from "../pipeline/bundle.ts";
 import { isoWeekOf, localMeetingDate } from "../tiera/util.ts";
 import type { PodcastEvent, PodcastInputs, PodcastPost } from "./inputs.ts";
@@ -201,33 +201,42 @@ function wordCount(s: string): number {
 
 const BANTER_MAX_WORDS = 20;
 const QUANTITY_RE =
-	/\d|\b(?:dozen|hundred|thousand|million|billion|percent|half|double|triple)s?\b/i;
+	/\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|twice|dozen|hundred|thousand|million|billion|percent|half|double|triple)s?\b/i;
+/** A statement about a thing ("The library is closed"), which needs a source. */
+const CLAIM_RE =
+	/^(?:(?:and|but|so|well|okay|yes|no),?\s+)?(?:the|an?|their|its|his|her|all|every|some|most|there)\s(?:.*\s)?(?:is|are|was|were|has|have|had|will|\w+ed)\b/i;
 
 /**
  * Subjects nobody jokes about. A reaction may not follow one of these turns,
  * and the renderer reads them, and the lines beside them, in a neutral voice.
  */
 export const SENSITIVE_RE =
-	/\b(?:closed session|expulsions?|expelled|lawsuits?|litigation|legal|arrest\w*|charged|felony|suspects?|shooting|shot|stabb\w+|kill\w*|died|deaths?|dead|fatal\w*|drown\w*|injur\w+|victims?|assault\w*|abuse\w*|missing|collision|crash\w*|overdose\w*|suicid\w*|transgender|immigration|homeless\w*)\b/i;
+	/\b(?:closed[- ]session|expulsions?|expelled|lawsuits?|litigation|legal|arrest\w*|charged|felony|suspects?|murder\w*|homicides?|manslaughter|rap(?:e[ds]?|ist)|sexual\w*|robber\w*|robbed|burglar\w*|kidnap\w*|shooting|shot|stabb\w+|kill\w*|died|deaths?|dead|fatal\w*|drown\w*|injur\w+|victims?|assault\w*|abuse\w*|(?:went|gone|reported) missing|missing (?:[\w-]+ )?(?:persons?|people|child|children|teens?|girl|boy|man|woman|student|juvenile)|self-harm|collision|crash\w*|overdose\w*|suicid\w*|transgender|immigration|homeless\w*)\b/i;
 
 /**
  * Why an uncited turn is not banter, or null when it is. Banter is a short
  * question or reaction that states nothing about the world, which is the only
  * thing that lets it go without a source.
  *
- * ponytail: a name that opens a sentence looks like any other first word, so it
- * passes here and is left to the judge. Check against the corpus if one slips by.
+ * ponytail: patterns, not a parser. A name that opens a sentence looks like any
+ * other first word, "one" is as often a pronoun as a count ("For one book?"),
+ * and "Crime is up" has no article to catch. Those are left to the judge.
  */
 function banterProblem(text: string): string | null {
 	if (wordCount(text) > BANTER_MAX_WORDS)
 		return `runs over ${BANTER_MAX_WORDS} words`;
 	if (QUANTITY_RE.test(text)) return "contains a number or quantity";
-	if (/[^.!?\s"]\s+"?(?!I\b)[A-Z]/.test(text)) return "contains a name";
-	const statements = text
-		.split(/(?<=[.!?])\s+/)
-		.filter((p) => !p.endsWith("?"));
-	const verb = PAST_MEETING_RE.exec(statements.join(" "));
-	return verb ? `says "${verb[0]}", which is a claim` : null;
+	if (/[^.!?\s"]\s+"?(?!I\b)\p{Lu}/u.test(text)) return "contains a name";
+	const said = statements(text);
+	const claim =
+		PAST_MEETING_RE.exec(said.join(" "))?.[0] ??
+		said.find((s) => CLAIM_RE.test(s));
+	return claim ? `says "${claim}", which is a claim` : null;
+}
+
+/** The sentences of a turn that are not questions. */
+function statements(text: string): string[] {
+	return text.split(/(?<=[.!?])\s+/).filter((s) => !s.endsWith("?"));
 }
 
 /** Whether a draft paragraph is an uncited question or reaction. */
@@ -338,6 +347,8 @@ export function podcastChecks(
 	previewUrls: ReadonlySet<string> = new Set(),
 	// The week's calendar, for the public meetings the script has to name.
 	events: PodcastEvent[] = [],
+	// The source text, for spoken dates. Empty disables that check.
+	corpus = "",
 ): GateFailure[] {
 	const failures: GateFailure[] = [];
 	const headings: string[] = [];
@@ -409,7 +420,15 @@ export function podcastChecks(
 				excerpt: t.text.slice(0, 140),
 			});
 		}
-		if (i === 0 || t.urls.length > 0) continue;
+		if (t.urls.length > 0) continue;
+		if (t.text.endsWith("?") && turns[i + 1]?.section !== t.section) {
+			failures.push({
+				gate: "markup",
+				detail: `"## ${t.section}" ends on a question nobody answers; answer it with a cited fact or cut it`,
+				excerpt: t.text.slice(0, 140),
+			});
+		}
+		if (i === 0) continue;
 		const before = turns[i - 1];
 		if (before.urls.length === 0) {
 			failures.push({
@@ -418,7 +437,10 @@ export function podcastChecks(
 					"two uncited turns in a row; answer a question or reaction with a cited fact",
 				excerpt: t.text.slice(0, 140),
 			});
-		} else if (!t.text.endsWith("?") && SENSITIVE_RE.test(before.text)) {
+		} else if (
+			statements(t.text).length > 0 &&
+			SENSITIVE_RE.test(before.text)
+		) {
 			failures.push({
 				gate: "markup",
 				detail:
@@ -451,6 +473,17 @@ export function podcastChecks(
 				"Say what is scheduled, or drop the turn.",
 			excerpt: t.text.slice(0, 140),
 		});
+	}
+
+	// Gate 1 reads "September 8" as a bare 8, because it has no year.
+	for (const t of corpus ? turns : []) {
+		for (const date of ungroundedMonthDays(t.text, corpus)) {
+			failures.push({
+				gate: "numeric",
+				detail: `date "${date}" does not appear in the sources`,
+				excerpt: t.text.slice(0, 140),
+			});
+		}
 	}
 
 	for (const e of uncoveredMeetings(turns, events)) {
@@ -637,7 +670,7 @@ FORMAT — follow exactly; a script that breaks any of these rules is discarded.
 - The episode's opening and sign-off are fixed text added after you: do not write an introduction, do not greet the listener, do not name the show or the date. Start on the first story.
 - Every other line is one turn: a blank line, then a single paragraph beginning "**Maya:** " or "**Dan:** ". Nothing else may appear — no bullet lists, no bold, no italics, no stage directions, no host names anywhere but at the start of a turn.
 - Maya and Dan strictly alternate: no host speaks twice in a row.
-- There are two kinds of turn. A FACT turn states anything about the world and carries a citation. A BANTER turn is a question or a short reaction of at most ${BANTER_MAX_WORDS} words, with NO citation. A banter turn never contains a number, a name or a claim, and its question never assumes something the sources do not say ("Why did they cut it?" claims a cut). If in doubt, make it a fact turn.
+- There are two kinds of turn. A FACT turn states anything about the world and carries a citation. A BANTER turn is a question or a short reaction of at most ${BANTER_MAX_WORDS} words, with NO citation. A banter turn never contains a number, a name or a claim, and its question never assumes something the fact turns right beside it do not say ("Why did they cut it?" claims a cut). If in doubt, make it a fact turn.
 - Between a quarter and half of the turns are banter, and never two in a row.
 - Every fact turn ends with exactly one citation in the form [source](URL), using a URL copied character-for-character from the citable list. One fact turn, one source.
 - That URL must be the source for THAT turn's own claim, not merely a URL from the right week. If a turn covers the Planning Commission, it cites the Planning Commission listing, not the City Council one; a City of Chino compost giveaway cites the City of Chino calendar, not a different agency's page for a similar event. Two things with two different sources are TWO turns — split them rather than citing one and mentioning both.

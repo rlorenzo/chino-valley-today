@@ -1134,7 +1134,7 @@ describe("Gate 1 — malformed numbers", () => {
 
 describe("Gate 1 — spoken sentences and designations", () => {
 	const corpus =
-		"PL26-0014 (General Plan Amendment). Item 2A1. The flight of the General Motors TBM-3E Avenger. Chino Library.";
+		"PL26-0014 (General Plan Amendment), PL26-0015 (Site Approval). Item 2A1. The flight of the General Motors TBM-3E Avenger. Chino Library.";
 	const names = (text: string) =>
 		validateDraft({
 			bodyMd: `${text} [src](${ITEM_URL})`,
@@ -1163,5 +1163,13 @@ describe("Gate 1 — spoken sentences and designations", () => {
 		assert.equal(names("It's Fabricated Hall.").length, 1);
 		assert.equal(names("It is General Plan Amendment PL26-0099.").length, 1);
 		assert.equal(names("It is Fabricated Amendment PL26-0014.").length, 1);
+		assert.deepEqual(names("Item 2B1 is next."), [
+			'item code "2B1" does not appear in the input corpus',
+		]);
+	});
+
+	test("a label must belong to the case number beside it", () => {
+		assert.equal(names("It is Site Approval PL26-0015.").length, 0);
+		assert.equal(names("It is General Plan Amendment PL26-0015.").length, 1);
 	});
 });

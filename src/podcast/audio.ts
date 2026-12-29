@@ -114,13 +114,13 @@ export function parseTranscript(transcriptMd: string): Section[] {
 		throw new Error(`unrecognized transcript line: ${line.slice(0, 60)}`);
 	}
 	// A sensitive turn is read neutrally, and so is any banter beside it.
-	for (const { turns } of sections) {
-		const sensitive = turns.map((t) => SENSITIVE_RE.test(t.text));
-		turns.forEach((t, i) => {
-			const beside = t.style !== FACT && (sensitive[i - 1] || sensitive[i + 1]);
-			if (sensitive[i] || beside) t.style = NEUTRAL;
-		});
-	}
+	// Across sections: a chapter break is not a pause in the conversation.
+	const turns = sections.flatMap((s) => s.turns);
+	const sensitive = turns.map((t) => SENSITIVE_RE.test(t.text));
+	turns.forEach((t, i) => {
+		const beside = t.style !== FACT && (sensitive[i - 1] || sensitive[i + 1]);
+		if (sensitive[i] || beside) t.style = NEUTRAL;
+	});
 	return sections;
 }
 
