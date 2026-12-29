@@ -75,6 +75,24 @@ const HEADING_RE = /^## (.+)$/;
 const TURN_RE = /^\*\*(Maya|Dan):\*\* (.+)$/;
 const LINK_RE = /\[[^\]]*\]\([^)]*\)/g;
 
+const NUMBER_WORDS =
+	"zero one two three four five six seven eight nine ten eleven twelve".split(
+		" ",
+	);
+
+/**
+ * "5-0" as "five to zero". Left as digits, the model once read a 5-0 vote as
+ * "five to one". Only a bare pair up to twelve counts: a clock time, fraction,
+ * date, longer chain ("9-1-1"), padded number ("05-01") or "the 24-25 school
+ * year" is left alone.
+ */
+export function speakTallies(text: string): string {
+	return text.replace(
+		/(?<![\w$.,:/\u2044\u2010-\u2013-])(1[0-2]|\d)[\u2010-\u2013-](1[0-2]|\d)(?!\w|[.,:/\u2044\u2010-\u2013-]\d)/g,
+		(_, a, b) => `${NUMBER_WORDS[a]} to ${NUMBER_WORDS[b]}`,
+	);
+}
+
 // `## <Section>` headings start a section; `**Maya:** text` / `**Dan:** text`
 // are speaker turns. Markdown links in a turn are stripped (citations, not
 // speech) and whitespace collapsed. Anything else non-blank is a transcript
@@ -97,7 +115,9 @@ export function parseTranscript(transcriptMd: string): Section[] {
 					`turn before any section heading: ${line.slice(0, 60)}`,
 				);
 			}
-			const text = turn[2].replace(LINK_RE, "").replace(/\s+/g, " ").trim();
+			const text = speakTallies(
+				turn[2].replace(LINK_RE, "").replace(/\s+/g, " ").trim(),
+			);
 			section.turns.push({
 				speaker: turn[1] as Speaker,
 				text,
