@@ -106,6 +106,10 @@ describe("speakTallies", () => {
 		assert.equal(speakTallies("Clerk was 5-0."), "Clerk was five to zero.");
 		assert.equal(speakTallies("It was 5\u20110."), "It was five to zero.");
 		assert.equal(
+			speakTallies("It was 5-0: no one objected. It passed 4-1–barely."),
+			"It was five to zero: no one objected. It passed four to one–barely.",
+		);
+		assert.equal(
 			speakTallies("It passed 4–1, and Chino won 10-7."),
 			"It passed four to one, and Chino won ten to seven.",
 		);
@@ -117,6 +121,7 @@ describe("speakTallies", () => {
 			"The 24-25 school year.",
 			"Closed from 8:05–9:10 AM.",
 			"Mix 1/2-3/4 cup.",
+			"A 2\u20111\u20442 acre site.",
 			"Call 9–1–1 by 10–08–2026.",
 			"Case 05-01.",
 			"Case PL26-0014, on 2026-09-08.",

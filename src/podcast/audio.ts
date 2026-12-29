@@ -88,7 +88,7 @@ const NUMBER_WORDS =
  */
 export function speakTallies(text: string): string {
 	return text.replace(
-		/(?<![\w$.,:/\u2010-\u2013-])(1[0-2]|\d)[\u2010-\u2013-](1[0-2]|\d)(?![\w:/\u2010-\u2013-]|[.,]\d)/g,
+		/(?<![\w$.,:/\u2044\u2010-\u2013-])(1[0-2]|\d)[\u2010-\u2013-](1[0-2]|\d)(?!\w|[.,:/\u2044\u2010-\u2013-]\d)/g,
 		(_, a, b) => `${NUMBER_WORDS[a]} to ${NUMBER_WORDS[b]}`,
 	);
 }
