@@ -39,6 +39,8 @@ import {
 import {
 	buildPodcastBundle,
 	composeTranscript,
+	isBanter,
+	PODCAST_JUDGE_GUIDANCE,
 	podcastChecks,
 	podcastPromptBody,
 	podcastRepairGuidance,
@@ -264,6 +266,8 @@ await runGatedPipeline({
 	repairGuidance: podcastRepairGuidance(minWords),
 	extraChecks: (draftMd: string) =>
 		podcastChecks(draftMd, minWords, previewUrls, inputs.events),
+	isFactFree: isBanter,
+	judgeGuidance: PODCAST_JUDGE_GUIDANCE,
 	beforePublish: withAudio,
 	afterPublish: () => publishEpisodeAudio(slug),
 });

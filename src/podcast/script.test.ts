@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { validateDraft } from "../gates/validators.ts";
 import type { BriefEventAhead } from "../pipeline/posts.ts";
 import { pacificDay } from "./inputs.ts";
 import {
 	buildPodcastBundle,
 	composeTranscript,
 	eventLine,
+	isBanter,
 	parseTurns,
 	podcastChecks,
 	podcastPromptBody,
@@ -156,27 +158,72 @@ describe("podcastChecks", () => {
 		assert.ok(failures.some((f) => /host turn/.test(f.detail)));
 	});
 
-	test("rejects a turn that ends in a question", () => {
-		const failures = podcastChecks(
-			validDraft().replace(
-				"The commission meets at 6:00 PM.",
-				"When does the commission meet?",
-			),
-		);
-		assert.equal(failures.length, 1);
-		assert.match(failures[0].detail, /asks the other a question/);
+	const exchange = (...lines: string[]) =>
+		podcastChecks(
+			["## Last week", ...lines, "## Week ahead", lines[0]].join("\n"),
+			0,
+		)
+			.map((f) => f.detail)
+			.filter((d) => !/alternate/.test(d));
+	const FACT = turn("Maya", "The board approved the budget 5-0.");
+
+	test("allows an uncited question or reaction between cited facts", () => {
+		for (const banter of [
+			"Was it close?",
+			"Hang on. More going out than coming in?",
+			"Did the board approve it?",
+			"Okay, I'm listening.",
+			"That deserves a very large cake.",
+		])
+			assert.deepEqual(exchange(FACT, `**Dan:** ${banter}`, FACT), [], banter);
 	});
 
-	test("a question mark inside a turn is fine; only the ending matters", () => {
-		assert.deepEqual(
-			podcastChecks(
-				validDraft().replace(
-					"The commission meets at 6:00 PM.",
-					'The item is titled "What now?" on the agenda.',
-				),
-			),
-			[],
+	test("rejects an uncited turn that states something", () => {
+		for (const [text, why] of [
+			["It passed 5-0.", /number/],
+			["That's a million dollars!", /number/],
+			["So what did Fraga say?", /name/],
+			["The board approved it.", /claim/],
+			[Array(21).fill("word").join(" "), /over 20 words/],
+		] as const) {
+			const failures = exchange(FACT, `**Dan:** ${text}`, FACT);
+			assert.equal(failures.length, 1, text);
+			assert.match(failures[0], why);
+			assert.match(failures[0], /no citation/);
+		}
+	});
+
+	test("rejects two uncited turns in a row", () => {
+		const failures = exchange(FACT, "**Dan:** Really?", "**Maya:** Really.");
+		assert.equal(failures.length, 1);
+		assert.match(failures[0], /two uncited turns/);
+	});
+
+	test("rejects a reaction to a sensitive item", () => {
+		const grave = turn(
+			"Maya",
+			"In closed session, two expulsions were upheld.",
 		);
+		assert.match(
+			exchange(grave, "**Dan:** What a night.", FACT)[0],
+			/sensitive/,
+		);
+		assert.deepEqual(exchange(grave, "**Dan:** What came next?", FACT), []);
+	});
+
+	test("banter skips the source gates; a cited turn does not", () => {
+		const gate = (bodyMd: string) =>
+			validateDraft({
+				bodyMd,
+				allowedUrls: [A],
+				inputCorpus: "Maya Dan. The board approved the budget 5-0.",
+				isFactFree: isBanter,
+			}).failures.map((f) => f.gate);
+		assert.deepEqual(gate(`${FACT}\n\n**Dan:** Huh. Was it close?`), []);
+		assert.deepEqual(gate(`${FACT}\n\n**Dan:** It cost $9.`), [
+			"citations",
+			"numeric",
+		]);
 	});
 
 	test("rejects headings that are missing, renamed, or out of order", () => {

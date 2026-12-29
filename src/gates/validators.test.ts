@@ -1131,3 +1131,37 @@ describe("Gate 1 — malformed numbers", () => {
 		);
 	});
 });
+
+describe("Gate 1 — spoken sentences and designations", () => {
+	const corpus =
+		"PL26-0014 (General Plan Amendment). Item 2A1. The flight of the General Motors TBM-3E Avenger. Chino Library.";
+	const names = (text: string) =>
+		validateDraft({
+			bodyMd: `${text} [src](${ITEM_URL})`,
+			allowedUrls: [ITEM_URL],
+			inputCorpus: corpus,
+		})
+			.failures.filter((f) => f.gate === "proper_names")
+			.map((f) => f.detail);
+
+	test("a contraction or spoken opener is not a name", () => {
+		assert.deepEqual(
+			names("Here's one. It's Chino Library. Mostly books."),
+			[],
+		);
+	});
+
+	test("a designation with digits is one word, grounded with or without its label", () => {
+		assert.deepEqual(names("It is the General Motors TBM-3E Avenger."), []);
+		assert.deepEqual(
+			names("Item 2A1 is General Plan Amendment PL26-0014."),
+			[],
+		);
+	});
+
+	test("an invented name or case number still fails", () => {
+		assert.equal(names("It's Fabricated Hall.").length, 1);
+		assert.equal(names("It is General Plan Amendment PL26-0099.").length, 1);
+		assert.equal(names("It is Fabricated Amendment PL26-0014.").length, 1);
+	});
+});

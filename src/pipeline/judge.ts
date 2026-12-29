@@ -84,9 +84,11 @@ overall = "fail" if ANY claim is unsupported or distorted, or faithfulness_score
 export async function judgeDraft(
 	draftMd: string,
 	bundle: MeetingBundle,
+	// Extra rules for one kind of draft, appended to the shared prompt.
+	guidance = "",
 ): Promise<JudgeVerdict> {
 	const messages = [
-		{ role: "system" as const, content: JUDGE_SYSTEM },
+		{ role: "system" as const, content: JUDGE_SYSTEM + guidance },
 		{
 			role: "user" as const,
 			content: `SOURCE MATERIALS:\n\n${renderBundleForPrompt(bundleForJudge(bundle, draftMd))}\n\n---\n\nDRAFT:\n\n${draftMd}`,

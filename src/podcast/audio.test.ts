@@ -9,6 +9,8 @@ import {
 	decideRetry,
 	parseTranscript,
 	publishEpisodeAudio,
+	type Speaker,
+	type Turn,
 } from "./audio.ts";
 
 describe("parseTranscript", () => {
@@ -25,14 +27,42 @@ describe("parseTranscript", () => {
 		const sections = parseTranscript(md);
 		assert.equal(sections.length, 2);
 		assert.equal(sections[0].title, "Opening");
-		assert.deepEqual(sections[0].turns, [
-			{ speaker: "Maya", text: "Good morning, Chino Valley." },
-			{ speaker: "Dan", text: "Big week ahead." },
-		]);
+		assert.deepEqual(
+			sections[0].turns.map(({ speaker, text }) => ({ speaker, text })),
+			[
+				{ speaker: "Maya", text: "Good morning, Chino Valley." },
+				{ speaker: "Dan", text: "Big week ahead." },
+			],
+		);
 		assert.equal(sections[1].title, "Sign-off");
-		assert.deepEqual(sections[1].turns, [
-			{ speaker: "Maya", text: "See you next week." },
-		]);
+		assert.deepEqual(
+			sections[1].turns.map((t) => t.text),
+			["See you next week."],
+		);
+	});
+
+	test("directs each kind of turn, and keeps fixed and sensitive ones neutral", () => {
+		const link = "[source](https://example.com/a)";
+		const [opening, week] = parseTranscript(
+			[
+				"## Opening",
+				"**Maya:** I'm Maya.",
+				"## Last week",
+				`**Dan:** The meeting ran nine minutes. ${link}`,
+				"**Maya:** That's barely time to sit down.",
+				`**Dan:** The board approved the budget. ${link}`,
+				"**Maya:** Was it close?",
+				`**Dan:** It was 5-0. ${link}`,
+				"**Maya:** And the closed session?",
+				`**Dan:** In closed session, the board upheld two expulsions. ${link}`,
+			].join("\n"),
+		);
+		const neutral = opening.turns[0].style;
+		const [fact, reaction, fact2, question, fact3, beside, sensitive] =
+			week.turns.map((t) => t.style);
+		assert.equal(new Set([neutral, fact, reaction, question]).size, 4);
+		assert.deepEqual([fact2, fact3], [fact, fact]);
+		assert.deepEqual([beside, sensitive], [neutral, neutral]);
 	});
 
 	test("ignores blank lines", () => {
@@ -56,44 +86,37 @@ describe("parseTranscript", () => {
 });
 
 describe("chunkSection", () => {
+	const turn = (speaker: Speaker, text: string): Turn => ({
+		speaker,
+		text,
+		style: "",
+	});
+
 	test("keeps everything in one chunk under the limit", () => {
-		const turns = [
-			{ speaker: "Maya" as const, text: "short" },
-			{ speaker: "Dan" as const, text: "also short" },
-		];
-		const chunks = chunkSection(turns, 100);
-		assert.equal(chunks.length, 1);
-		assert.equal(chunks[0], "Maya: short\nDan: also short");
+		const turns = [turn("Maya", "short"), turn("Dan", "also short")];
+		assert.deepEqual(chunkSection(turns, 100), [turns]);
 	});
 
 	test("splits at a turn boundary once the limit is exceeded", () => {
 		const turns = [
-			{ speaker: "Maya" as const, text: "a".repeat(20) },
-			{ speaker: "Dan" as const, text: "b".repeat(20) },
-			{ speaker: "Maya" as const, text: "c".repeat(20) },
+			turn("Maya", "a".repeat(20)),
+			turn("Dan", "b".repeat(20)),
+			turn("Maya", "c".repeat(20)),
 		];
-		const chunks = chunkSection(turns, 30);
-		// each line is ~26 chars ("Maya: " + 20), so limit 30 forces one turn per chunk
-		assert.equal(chunks.length, 3);
-		assert.equal(chunks[0], `Maya: ${"a".repeat(20)}`);
-		assert.equal(chunks[1], `Dan: ${"b".repeat(20)}`);
-		assert.equal(chunks[2], `Maya: ${"c".repeat(20)}`);
+		assert.deepEqual(
+			chunkSection(turns, 30),
+			turns.map((t) => [t]),
+		);
 	});
 
 	test("never splits mid-turn even if a single turn exceeds maxChars", () => {
-		const turns = [{ speaker: "Maya" as const, text: "x".repeat(50) }];
-		const chunks = chunkSection(turns, 10);
-		assert.equal(chunks.length, 1);
-		assert.equal(chunks[0], `Maya: ${"x".repeat(50)}`);
+		const turns = [turn("Maya", "x".repeat(50))];
+		assert.deepEqual(chunkSection(turns, 10), [turns]);
 	});
 
 	test("respects the default 3,500 char limit", () => {
-		const turns = [
-			{ speaker: "Maya" as const, text: "a".repeat(3490) },
-			{ speaker: "Dan" as const, text: "b" },
-		];
-		const chunks = chunkSection(turns);
-		assert.equal(chunks.length, 2);
+		const turns = [turn("Maya", "a".repeat(3500)), turn("Dan", "b")];
+		assert.equal(chunkSection(turns).length, 2);
 	});
 });
 

@@ -32,7 +32,7 @@ const SECTIONS = ["Last week", "Week ahead"] as const;
 const OPENING = "Opening";
 
 /**
- * A turn: one paragraph, one host, one citation. Deliberately strict — the
+ * A turn: one paragraph, one host, at most one citation. Deliberately strict — the
  * audio renderer splits the episode on exactly this shape, so a turn it cannot
  * parse is a turn nobody voices.
  */
@@ -199,6 +199,47 @@ function wordCount(s: string): number {
 	return s.split(/\s+/).filter(Boolean).length;
 }
 
+const BANTER_MAX_WORDS = 20;
+const QUANTITY_RE =
+	/\d|\b(?:dozen|hundred|thousand|million|billion|percent|half|double|triple)s?\b/i;
+
+/**
+ * Subjects nobody jokes about. A reaction may not follow one of these turns,
+ * and the renderer reads them, and the lines beside them, in a neutral voice.
+ */
+export const SENSITIVE_RE =
+	/\b(?:closed session|expulsions?|expelled|lawsuits?|litigation|legal|arrest\w*|charged|felony|suspects?|shooting|shot|stabb\w+|kill\w*|died|deaths?|dead|fatal\w*|drown\w*|injur\w+|victims?|assault\w*|abuse\w*|missing|collision|crash\w*|overdose\w*|suicid\w*|transgender|immigration|homeless\w*)\b/i;
+
+/**
+ * Why an uncited turn is not banter, or null when it is. Banter is a short
+ * question or reaction that states nothing about the world, which is the only
+ * thing that lets it go without a source.
+ *
+ * ponytail: a name that opens a sentence looks like any other first word, so it
+ * passes here and is left to the judge. Check against the corpus if one slips by.
+ */
+function banterProblem(text: string): string | null {
+	if (wordCount(text) > BANTER_MAX_WORDS)
+		return `runs over ${BANTER_MAX_WORDS} words`;
+	if (QUANTITY_RE.test(text)) return "contains a number or quantity";
+	if (/[^.!?\s"]\s+"?(?!I\b)[A-Z]/.test(text)) return "contains a name";
+	const statements = text
+		.split(/(?<=[.!?])\s+/)
+		.filter((p) => !p.endsWith("?"));
+	const verb = PAST_MEETING_RE.exec(statements.join(" "));
+	return verb ? `says "${verb[0]}", which is a claim` : null;
+}
+
+/** Whether a draft paragraph is an uncited question or reaction. */
+export function isBanter(line: string): boolean {
+	const turn = TURN_RE.exec(line.trim());
+	return (
+		turn !== null &&
+		!/\]\(|https?:/.test(turn[2]) &&
+		banterProblem(turn[2]) === null
+	);
+}
+
 // Spoken length. The gate below enforces the hard bounds; the prompt and the
 // repair guidance quote the same numbers, so they are written once here and
 // interpolated rather than restated in prose that can drift from the check.
@@ -330,18 +371,30 @@ export function podcastChecks(
 		});
 	}
 
-	// One citation, at the end, on every turn. Gate 1 only asks for at least
-	// one link somewhere; the renderer strips links, so a citation in the
-	// middle of a sentence leaves a hole in the spoken line.
+	// One citation, at the end, on every turn that is not banter. Gate 1 only
+	// asks for at least one link somewhere; the renderer strips links, so a
+	// citation in the middle of a sentence leaves a hole in the spoken line.
 	for (const raw of draftMd.split("\n")) {
 		const turn = TURN_RE.exec(raw.trim());
 		if (!turn) continue;
+		if (isBanter(raw)) continue;
 		const links = [...turn[2].matchAll(MD_LINK_RE)];
+		if (links.length === 0) {
+			failures.push({
+				gate: "markup",
+				detail:
+					`this turn has no citation and ${banterProblem(turn[2]) ?? "contains a bare URL"}; ` +
+					"end it with exactly one [source](URL) citation, or cut it to a short " +
+					"question or reaction that states no fact",
+				excerpt: turn[2].slice(0, 140),
+			});
+			continue;
+		}
 		if (links.length !== 1 || !/\]\([^)\s]*\)$/.test(turn[2].trim())) {
 			failures.push({
 				gate: "markup",
 				detail:
-					"every turn must end with exactly one [source](URL) citation and carry no other links",
+					"a turn that states a fact must end with exactly one [source](URL) citation and carry no other links",
 				excerpt: turn[2].slice(0, 140),
 			});
 		}
@@ -356,12 +409,21 @@ export function podcastChecks(
 				excerpt: t.text.slice(0, 140),
 			});
 		}
-		if (t.text.endsWith("?")) {
+		if (i === 0 || t.urls.length > 0) continue;
+		const before = turns[i - 1];
+		if (before.urls.length === 0) {
 			failures.push({
 				gate: "markup",
 				detail:
-					"no host asks the other a question; state the fact instead of asking for it",
-				excerpt: t.text.slice(-140),
+					"two uncited turns in a row; answer a question or reaction with a cited fact",
+				excerpt: t.text.slice(0, 140),
+			});
+		} else if (!t.text.endsWith("?") && SENSITIVE_RE.test(before.text)) {
+			failures.push({
+				gate: "markup",
+				detail:
+					"a reaction follows a sensitive item; go straight to the next cited fact",
+				excerpt: t.text.slice(0, 140),
 			});
 		}
 	}
@@ -540,19 +602,44 @@ export function podcastSystem(minWords = WORDS_MIN): string {
 	return `You write the script for "Chino Valley Today, the Week in Review", a weekly two-host news podcast about Chino and Chino Hills, California. Two synthetic voices, Maya and Dan, read it aloud. Your output is the script and nothing else.
 
 TONE
-Calm public radio, two colleagues handing a broadcast back and forth. Plain declarative sentences a person can follow by ear the first time. Never breathless, never promotional. No jokes, no opinions, no editorializing, no speculation about what anything means or what happens next.
+Two smart, friendly colleagues who read the public record so the listener does not have to. A real conversation: curious, warm, quick. Contractions, short sentences, plain words a person can follow by ear the first time. Dry humor is welcome about ordinary things (a very short meeting, a long agenda), never about a person, a student, a crime, a loss or anything contested. Never breathless, never promotional, no opinion on whether a decision was right, no speculation about what happens next.
+
+HOW THE CONVERSATION WORKS
+- Open on a hook: the most interesting concrete fact of the week, then unpack it.
+- Lead with one big story and give it room. Later stories get less. Leave out routine items (approving minutes, approving a consent calendar) rather than list everything.
+- One turn, one idea. Keep most turns under 45 words, and split a dense paragraph across several turns.
+- The hosts talk TO each other. One asks what a neighbor would ask and the other answers it. Both hosts do both jobs: swap who is asking when the story changes.
+- Vary the exchange: a question, a surprised double-check ("Hang on. More going out than coming in?"), a dry aside, a short setup before a fact. A string of clipped prompts ("And attendance?" "And the budget?") is a form being read aloud, not a conversation.
+- Answer the question that was asked, in the first words of the next turn.
+- When a fact could sound alarming, the very next cited turn gives the context the source gives, such as what staff recommended. Never raise a worry and leave the context out.
+- Report closed-session, legal, crime and contested items plainly, with no joke or reaction after them. Do not skip them.
+- No "deep dive", "let's unpack", "buckle up", "stay with us", no hype, no closing moral.
+
+THE RHYTHM TO AIM FOR (an invented town; never reuse its facts)
+**Maya:** Here's a number from the Fairhaven library: 212. That's how many people were on the waiting list for one cookbook. [source](URL)
+
+**Dan:** For one book?
+
+**Maya:** One book. The library board voted 4-1 to buy 30 more copies, at $18 each. [source](URL)
+
+**Dan:** Okay, who voted against the cookbook?
+
+**Maya:** The treasurer, who asked to wait for the spring budget. Staff said the money was already set aside. [source](URL)
+
+**Dan:** Well, somebody's going to be popular at the potluck.
+
+**Maya:** The parks committee had a shorter night. Called to order at 6:00 p.m., adjourned at 6:09 p.m. [source](URL)
 
 FORMAT — follow exactly; a script that breaks any of these rules is discarded.
 - Exactly two sections, in this order, spelled exactly:
 ## Last week
 ## Week ahead
-- The episode's opening and sign-off are fixed text added after you: do not write an introduction, do not greet the listener, do not name the show or the date, and do not tease what is coming. Start on the first story.
+- The episode's opening and sign-off are fixed text added after you: do not write an introduction, do not greet the listener, do not name the show or the date. Start on the first story.
 - Every other line is one turn: a blank line, then a single paragraph beginning "**Maya:** " or "**Dan:** ". Nothing else may appear — no bullet lists, no bold, no italics, no stage directions, no host names anywhere but at the start of a turn.
 - Maya and Dan strictly alternate: no host speaks twice in a row.
-- NO HOST EVER ASKS THE OTHER A QUESTION. No turn may end with a question mark.
-- Make it sound like two people on one broadcast, not two readers of one list. Group related stories together (one body, one topic) and let each turn open with a short spoken connective before its fact: a handoff or signpost such as "Thanks.", "Turning to Chino Hills,", "Staying with the schools,", "Also at that meeting,", "On the same agenda,", "Now to the week ahead.", "Later that day,". Vary them; do not open every turn this way, and never use the same connective twice in a row. A connective carries no fact of its own, so it needs no citation beyond the turn's one.
-- Reactions are limited to a plain handoff or acknowledgment ("Thanks.", "Right, and on the same night,"). Never address the other host by name. Never address the other host by name. Never an evaluation or feeling: no "Interesting", "Wow", "Good news", "Unfortunately", "Importantly", "Notably", and no judgment of whether anything is big, small, important or surprising. No banter, no "As we reported", "More on that later", "Stay with us".
-- Every turn ends with exactly one citation in the form [source](URL), using a URL copied character-for-character from the citable list. One turn, one source.
+- There are two kinds of turn. A FACT turn states anything about the world and carries a citation. A BANTER turn is a question or a short reaction of at most ${BANTER_MAX_WORDS} words, with NO citation. A banter turn never contains a number, a name or a claim, and its question never assumes something the sources do not say ("Why did they cut it?" claims a cut). If in doubt, make it a fact turn.
+- Between a quarter and half of the turns are banter, and never two in a row.
+- Every fact turn ends with exactly one citation in the form [source](URL), using a URL copied character-for-character from the citable list. One fact turn, one source.
 - That URL must be the source for THAT turn's own claim, not merely a URL from the right week. If a turn covers the Planning Commission, it cites the Planning Commission listing, not the City Council one; a City of Chino compost giveaway cites the City of Chino calendar, not a different agency's page for a similar event. Two things with two different sources are TWO turns — split them rather than citing one and mentioning both.
 - ${
 		minWords < WORDS_MIN
@@ -571,8 +658,9 @@ FACTS
 - Some posts are a headline and a few fields with no body text at all, common for alerts. For those, say what the title says and stop. A short turn is correct; padding one out is how invented detail gets in.
 - Name a body, an event or a place exactly as the source material names it. Do not add a city, an agency or any other qualifier in front of a name, even a correct one: "Parks and Recreation Commission" does not become "Chino Hills Parks and Recreation Commission".
 - Describe two listings as one event only when the sources show they ARE one event — same title, same registration link, or one plainly a translation of the other. Matching time and place alone is not enough; two different programs can share a venue and a start time, so keep them separate when in doubt. Use the words the listing uses, and never infer an attribute the sources do not state — a listing written in Spanish does not say the word "Spanish".
-- Write every number, date, time, dollar amount and vote tally EXACTLY as the source writes it: "September 8", "6:00 PM", "$1.2 million", "4-1". Do not spell numbers out, do not convert them, do not round them, do not reformat a date.
+- Write every number, time, dollar amount and vote tally EXACTLY as the source writes it: "6:00 PM", "$1.2 million", "4-1". Do not spell numbers out, do not convert them, do not round them. Say a date the way people do, "September 8", never "2026-09-08".
 - Attribute rather than assert: "according to the agenda", "the sheriff's station said", "the city's notice says", "per the district's calendar". A recap of a meeting is a summary of the public record, never "the minutes".
+- A motion that was made and seconded, with no result recorded, is NOT an approval. Say only that it was made. Keep closed-session actions and open-session actions apart, as the source has them.
 - A PREVIEW is not a recap. A post headed "Meeting Preview" records that a meeting was SCHEDULED; it is not evidence the meeting happened, and it never says what was decided. Never write that a body met, held a meeting, voted, approved, adopted or heard anything on the strength of a preview. Say what is scheduled, in the future or in the passive: "was scheduled to meet", "the agenda lists".
 - Never say a story was reported by us or anyone else, and never refer to previous episodes.
 
@@ -584,6 +672,14 @@ PEOPLE
 
 Output the script only. No preamble, no title, no closing note, no explanation.`;
 }
+
+/** What the judge needs to know about a script where some turns carry no source. */
+export const PODCAST_JUDGE_GUIDANCE = `
+
+This draft is a two-host spoken script. Also apply these rules:
+- A turn with no citation may only ask a question or react. If it states a fact, or its question assumes one that neither the turn before it nor the sources support, list it as unsupported. A question or mild reaction that assumes nothing is not a claim and not characterization.
+- List as distorted any outcome the source does not record: a motion made and seconded, with no result given, was not "approved". List as distorted an action placed in the wrong setting, such as a closed-session action described as taken in open session.
+- List as distorted a figure or event presented as a problem when the draft leaves out context from the same source that changes what it means, such as a staff finding that finances are sound.`;
 
 /** The user message: the citable URLs, then the material, and nothing else. */
 export function podcastPromptBody(inputs: PodcastInputs, monday: Date): string {
@@ -628,7 +724,7 @@ export function podcastPromptBody(inputs: PodcastInputs, monday: Date): string {
 export function podcastRepairGuidance(minWords = WORDS_MIN): string {
 	return (
 		'If a failure says a line is not a host turn, rewrite that line as one paragraph beginning "**Maya:** " or "**Dan:** ", keeping the hosts alternating. ' +
-		"If a failure says a host asked a question, restate it as a statement of the same fact. " +
+		"If a failure says a turn has no citation, add the citation its fact came from, or cut the turn to a short question or reaction with no number, name or claim. Never delete a question or reaction that no failure names. " +
 		'If a failure names the sections, fix the headings to exactly "## Last week", "## Week ahead" in that order — there is no opening section to write. ' +
 		"If a failure says a turn cites a preview and speaks in the past tense, rewrite that turn to say only what was scheduled, or delete it. " +
 		'If a failure says a public meeting is left out, add one turn for it under "## Week ahead" using only the title, date, time, place and URL the failure gives, and drop another event if that makes more than 10. ' +

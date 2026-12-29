@@ -11,6 +11,10 @@ export interface GateInput {
 	bodyMd: string; // the draft (markdown), NOT including YAML frontmatter
 	allowedUrls: string[]; // the input items' source_urls — the ONLY citable URLs
 	inputCorpus: string; // concatenated text of all input items (titles+bodies+meta values)
+	// Paragraphs the caller has proved carry no claim (the podcast's questions
+	// and reactions). They skip the citation, number and name gates, so the
+	// predicate must reject numbers and names itself.
+	isFactFree?: (paragraph: string) => boolean;
 }
 
 export interface GateFailure {
@@ -913,6 +917,31 @@ const SENTENCE_INITIAL_COMMON_WORDS: readonly string[] = [
 	"now",
 	"then",
 	"still",
+	// Openers of spoken answers and questions.
+	"what",
+	"who",
+	"how",
+	"why",
+	"where",
+	"which",
+	"is",
+	"are",
+	"was",
+	"were",
+	"do",
+	"does",
+	"did",
+	"yes",
+	"okay",
+	"well",
+	"just",
+	"only",
+	"even",
+	"mostly",
+	"nearly",
+	"almost",
+	"depends",
+	"earlier",
 	// Podcast handoffs and signposts the generator prompt asks for.
 	"thanks",
 	"turning",
@@ -1113,7 +1142,9 @@ function containsPhrase(haystack: string, needle: string): boolean {
 	return false;
 }
 
-const WORD_RE = /[A-Za-z][A-Za-z'-]*/g;
+// Digits stay inside a token so a designation ("TBM-3E") is one word.
+// One that starts with a digit ("2A1", "7th") is the numeric gate's business.
+const WORD_RE = /(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9'-]*/g;
 // A colon ends a sentence part too, so the word after a label starts a new
 // one. Without this a speaker or field label eats the sentence-initial slot
 // ("**Dan:** On Monday..." makes "Dan" initial, never "On"), and the leading
@@ -1177,7 +1208,10 @@ function stripTitleAndLead(
 	if (
 		leadIsSentenceInitial &&
 		t.length > 0 &&
-		SENTENCE_INITIAL_SET.has(t[0].toLowerCase())
+		SENTENCE_INITIAL_SET.has(
+			// "Here's", "It's" and "Didn't" open a sentence like "Here", "It", "Did".
+			t[0].toLowerCase().replace(/(?:n't|'(?:s|re|ve|ll|d|m))$/, ""),
+		)
 	) {
 		t = t.slice(1);
 		leadIsSentenceInitial = false; // only the true first word gets this exemption
@@ -1344,6 +1378,13 @@ function runProperNamesGate(
 			// the invented "Mayor April May" and wave it through on "April".
 			if (inCorpus(shorter)) continue;
 		}
+		// A case number spoken after what it numbers: the record writes "PL26-0014
+		// (General Plan Amendment)", so the two are grounded separately.
+		const last = stripped[stripped.length - 1].toLowerCase();
+		if (stripped.length > 1 && /\d/.test(last) && inCorpus(last)) {
+			const rest = collapseWhitespace(stripped.slice(0, -1).join(" "));
+			if (inCorpus(rest.toLowerCase())) continue;
+		}
 
 		failed++;
 		failures.push({
@@ -1361,7 +1402,9 @@ function runProperNamesGate(
 // ---------------------------------------------------------------------------
 
 export function validateDraft(input: GateInput): GateReport {
-	const blocks = parseBlocks(input.bodyMd);
+	const blocks = parseBlocks(input.bodyMd).filter(
+		(b) => !(b.kind === "paragraph" && input.isFactFree?.(b.raw)),
+	);
 
 	const citations = runCitationsGate(blocks, input.allowedUrls);
 
