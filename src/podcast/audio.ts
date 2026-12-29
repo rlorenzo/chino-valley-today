@@ -82,16 +82,14 @@ const NUMBER_WORDS =
 
 /**
  * "5-0" as "five to zero". Left as digits, the model once read a 5-0 vote as
- * "five to one". Longer chains ("9-1-1", a date) and numbers past twelve ("the
- * 24-25 school year") are left alone.
+ * "five to one". Only a bare pair up to twelve counts: a clock time, fraction,
+ * date, longer chain ("9-1-1"), padded number ("05-01") or "the 24-25 school
+ * year" is left alone.
  */
 export function speakTallies(text: string): string {
 	return text.replace(
-		/(?<![\w$.,-])(\d{1,2})[-–](\d{1,2})(?![\w-]|[.,]\d)/g,
-		(tally, a, b) => {
-			const [x, y] = [NUMBER_WORDS[Number(a)], NUMBER_WORDS[Number(b)]];
-			return x && y ? `${x} to ${y}` : tally;
-		},
+		/(?<![\w$.,:/\u2010-\u2013-])(1[0-2]|\d)[\u2010-\u2013-](1[0-2]|\d)(?![\w:/\u2010-\u2013-]|[.,]\d)/g,
+		(_, a, b) => `${NUMBER_WORDS[a]} to ${NUMBER_WORDS[b]}`,
 	);
 }
 

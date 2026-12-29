@@ -104,6 +104,7 @@ describe("parseTranscript", () => {
 describe("speakTallies", () => {
 	test("spells out votes and scores", () => {
 		assert.equal(speakTallies("Clerk was 5-0."), "Clerk was five to zero.");
+		assert.equal(speakTallies("It was 5\u20110."), "It was five to zero.");
 		assert.equal(
 			speakTallies("It passed 4–1, and Chino won 10-7."),
 			"It passed four to one, and Chino won ten to seven.",
@@ -114,6 +115,10 @@ describe("speakTallies", () => {
 		for (const text of [
 			"Call 9-1-1 or 909-555-0100.",
 			"The 24-25 school year.",
+			"Closed from 8:05–9:10 AM.",
+			"Mix 1/2-3/4 cup.",
+			"Call 9–1–1 by 10–08–2026.",
+			"Case 05-01.",
 			"Case PL26-0014, on 2026-09-08.",
 			"A TBM-3E, a 9.5-acre site, a 12-year-old.",
 		])
