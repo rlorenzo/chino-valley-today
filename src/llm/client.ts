@@ -2,7 +2,12 @@
 // plus the Claude API for any task whose model is "anthropic/<model id>".
 import Anthropic from "@anthropic-ai/sdk";
 import { Agent, fetch as undiciFetch } from "undici";
-import { apiKeyFor, LLM_TASKS, type LlmTask } from "./config.ts";
+import {
+	apiKeyFor,
+	FIXED_TEMPERATURE_MODELS,
+	LLM_TASKS,
+	type LlmTask,
+} from "./config.ts";
 
 // Non-streaming completions on large prompts can take minutes before the
 // server sends response headers; undici's default headersTimeout (5 min)
@@ -79,9 +84,10 @@ export async function chat(
 	const body: Record<string, unknown> = {
 		model: cfg.model,
 		messages,
-		temperature: cfg.temperature,
 		max_tokens: opts.maxTokens ?? 4096,
 	};
+	if (!FIXED_TEMPERATURE_MODELS.has(cfg.model))
+		body.temperature = cfg.temperature;
 	// Every judge model DO serves reasons before it answers, and on a long
 	// draft that reasoning is most of the completion: an uncapped verdict ran
 	// 15+ minutes, and capping it at 8192 tokens just truncated the JSON

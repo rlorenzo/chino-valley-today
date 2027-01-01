@@ -22,8 +22,18 @@ export type LlmTask =
 export interface TaskConfig {
 	model: string;
 	endpoint: string; // OpenAI-compatible base URL (no trailing slash)
-	temperature: number;
+	temperature: number; // not sent to FIXED_TEMPERATURE_MODELS
 }
+
+// DO models whose temperature cannot be set, so client.ts leaves it out.
+// Moonshot fixes kimi-k3.2-flash at 1.0 and says to omit the field; its own API
+// answers any other value with an error. Whether DO rejects or ignores one is
+// untested. Moonshot documents the same rule for kimi-k3 and kimi-k3.1-pro, but
+// both have answered on DO with the temperatures set below, so they stay as
+// they are.
+export const FIXED_TEMPERATURE_MODELS: ReadonlySet<string> = new Set([
+	"kimi-k3.2-flash",
+]);
 
 // First set env var wins.
 const API_KEY_ENVS = ["DO_INFERENCE_API_KEY", "DO_GRADIENT_API_KEY"] as const;

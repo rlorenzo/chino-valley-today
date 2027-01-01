@@ -14,6 +14,7 @@ let requests = 0;
 // its own timeout rather than on a response.
 let emptyReplies: number | undefined;
 const anthropicBodies: Record<string, unknown>[] = [];
+const doBodies: Record<string, unknown>[] = [];
 
 before(async () => {
 	server = createServer((req, res) => {
@@ -44,12 +45,19 @@ before(async () => {
 		}
 		if (emptyReplies === undefined) return;
 		const content = requests <= emptyReplies ? null : "ok";
-		res.setHeader("content-type", "application/json");
-		res.end(
-			JSON.stringify({
-				choices: [{ message: { content }, finish_reason: "length" }],
-			}),
-		);
+		let raw = "";
+		req.on("data", (c) => {
+			raw += c;
+		});
+		req.on("end", () => {
+			doBodies.push(JSON.parse(raw));
+			res.setHeader("content-type", "application/json");
+			res.end(
+				JSON.stringify({
+					choices: [{ message: { content }, finish_reason: "length" }],
+				}),
+			);
+		});
 	});
 	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
 	const { port } = server.address() as { port: number };
@@ -127,6 +135,46 @@ describe("chat retry budget", () => {
 			assert.equal(res.content, "ok");
 			assert.equal(requests, 2);
 		} finally {
+			emptyReplies = undefined;
+		}
+	});
+
+	test("sends the task's temperature, except to a model that fixes its own", async () => {
+		const { chat } = await import("./client.ts");
+		const { LLM_TASKS } = await import("./config.ts");
+		const previous = LLM_TASKS.generator.model;
+		emptyReplies = 0;
+		const bodyFor = async (model: string) => {
+			LLM_TASKS.generator.model = model;
+			await chat("generator", [{ role: "user", content: "hi" }], {
+				maxTokens: 16384,
+				reasoningEffort: "low",
+			});
+			return doBodies.at(-1);
+		};
+		const shared = {
+			messages: [{ role: "user", content: "hi" }],
+			max_tokens: 16384,
+			reasoning_effort: "low",
+		};
+		try {
+			assert.deepEqual(await bodyFor("kimi-k3.2-flash"), {
+				...shared,
+				model: "kimi-k3.2-flash",
+			});
+			// The Kimi models already in use keep the temperature they run with.
+			for (const model of [
+				"deepseek-v4.1-flash-1017",
+				"kimi-k3",
+				"kimi-k3.1-pro",
+			])
+				assert.deepEqual(await bodyFor(model), {
+					...shared,
+					model,
+					temperature: 0.1,
+				});
+		} finally {
+			LLM_TASKS.generator.model = previous;
 			emptyReplies = undefined;
 		}
 	});
